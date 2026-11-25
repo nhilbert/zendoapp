@@ -8,7 +8,7 @@ import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
 import { fmtDate, fmtTime } from '@/domain/dates'
 import { Button, Checkbox, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
-import { fmtEstimate, useLocale } from './TaskBits'
+import { PlannedDateInput, fmtEstimate, useLocale } from './TaskBits'
 
 const ESTIMATES = [15, 30, 60, 120, 240, 480] as const
 
@@ -106,16 +106,13 @@ export default function TaskDrawer() {
             </Select>
           </Field>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* the planned day gets the wider column: it holds the "Today" chip beside the date */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_3fr]">
           <Field label={t('task.due')}>
             <Input type="date" value={task.dueDate ?? ''} onChange={(e) => updateTask(task.id, { dueDate: e.target.value || undefined })} />
           </Field>
           <Field label={t('task.planned')}>
-            <Input
-              type="date"
-              value={task.plannedDate ?? ''}
-              onChange={(e) => updateTask(task.id, { plannedDate: e.target.value || undefined, plannedStart: e.target.value ? task.plannedStart : undefined })}
-            />
+            <PlannedDateInput value={task.plannedDate ?? ''} onChange={(d) => updateTask(task.id, { plannedDate: d || undefined, plannedStart: d ? task.plannedStart : undefined })} />
           </Field>
         </div>
         {task.plannedDate && (

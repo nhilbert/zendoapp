@@ -33,6 +33,7 @@ import {
   overdueTasks,
   projectsWithoutNextAction,
   sortByTime,
+  sortForDay,
   sortTasks,
   tasksPlannedOn,
   upcomingMeetings,
@@ -615,7 +616,7 @@ export class Ops {
     const blocks = visibleBlocks(d.blocks, d.projects, false)
     const tasks = this.workable(d)
     const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
-    const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortTasks(a, b))
+    const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortForDay(a, b))
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
     const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date) : []
     const exclude = new Set([...leftovers, ...planned].map((t) => t.id))

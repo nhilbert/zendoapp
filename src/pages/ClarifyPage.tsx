@@ -10,7 +10,7 @@ import { nextActionOf } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useHidePrivate, useVisibleProjects } from '@/store/visible'
 import { Button, Checkbox, Empty, Field, Input, Segmented, Select, Textarea, cx } from '@/components/ui'
-import { fmtEstimate } from '@/components/TaskBits'
+import { PlannedDateInput, fmtEstimate } from '@/components/TaskBits'
 import { aiErrorText } from '@/ai/errors'
 import { NoAiKey, suggestClarification, type ClarifySuggestion } from '@/ai'
 
@@ -184,7 +184,7 @@ export default function ClarifyPage() {
       if (s.plannedDate) setPlanned(s.plannedDate)
       if (k === 'meeting' && (s.plannedDate || s.dueDate)) setEvDate((s.plannedDate || s.dueDate)!)
       if (s.note) setNote(s.note)
-      setMore(!!(s.dueDate || s.plannedDate || s.note))
+      setMore(!!(s.dueDate || s.note))
     }
     const asProposed = !!s && k === proposed
     setRelated(asProposed ? (s.related ?? null) : null)
@@ -508,6 +508,9 @@ export default function ClarifyPage() {
                     {projectSelect}
                     {newProjectFields}
                     {estimateRow}
+                    <Field label={t('clarify.form.planned')} hint={t('clarify.form.plannedHint')} className="sm:w-72">
+                      <PlannedDateInput value={planned} onChange={setPlanned} />
+                    </Field>
                     {projectId && projectId !== NEW && (
                       <label className="flex items-center gap-2 text-[13px] text-ink-2">
                         <Checkbox checked={makeNext} onChange={setMakeNext} /> {t('clarify.form.makeNext')}
@@ -517,14 +520,9 @@ export default function ClarifyPage() {
                     {moreToggle}
                     {more && (
                       <div className="fade-in flex flex-col gap-4">
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <Field label={t('clarify.form.due')} hint={t('clarify.form.dueHint')}>
-                            <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
-                          </Field>
-                          <Field label={t('clarify.form.planned')} hint={t('clarify.form.plannedHint')}>
-                            <Input type="date" value={planned} onChange={(e) => setPlanned(e.target.value)} />
-                          </Field>
-                        </div>
+                        <Field label={t('clarify.form.due')} hint={t('clarify.form.dueHint')} className="sm:w-72">
+                          <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+                        </Field>
                         <Field label={t('clarify.form.recurrence')} className="w-64">
                           <Select value={recurrence} onChange={(e) => setRecurrence(e.target.value as Recurrence | '')}>
                             <option value="">{t('recurrence.none')}</option>

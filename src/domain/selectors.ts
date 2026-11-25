@@ -79,12 +79,12 @@ export function tasksPlannedOn(tasks: Task[], date: ISODate): Task[] {
 
 /**
  * Rollover: open tasks that were planned for an earlier day and not done (someday ones excluded),
- * oldest plan first. Today offers them again; nothing moves without the user's decision.
+ * by priority, then oldest plan first. Today offers them again; nothing moves without the user's decision.
  */
 export function leftoverTasks(tasks: Task[], today: ISODate): Task[] {
   return tasks
     .filter((t) => isOpen(t) && t.status !== 'someday' && !!t.plannedDate && compareISO(t.plannedDate, today) < 0)
-    .sort((a, b) => compareISO(a.plannedDate!, b.plannedDate!) || sortTasks(a, b))
+    .sort((a, b) => byPriority(a, b) || compareISO(a.plannedDate!, b.plannedDate!) || sortTasks(a, b))
 }
 
 export function tasksDueOn(tasks: Task[], date: ISODate): Task[] {
@@ -238,7 +238,8 @@ export function candidatesForDay(
     })
     .filter((x): x is { project: Project; task: Task | undefined } => x !== null)
   const chores = open.filter((t) => t.projectId === null && t.status === 'next' && !listed.has(t.id) && !waitsForLater(t))
-  return { overdue, due, fromBlocks, chores }
+  // Within each group the important ones come first (the sort is stable: ties keep their order).
+  return { overdue: overdue.sort(byPriority), due: due.sort(byPriority), fromBlocks, chores: chores.sort(byPriority) }
 }
 
 const STATUS_RANK = { next: 0, todo: 1, waiting: 2, someday: 3, done: 4 }
@@ -247,6 +248,18 @@ const STATUS_RANK = { next: 0, todo: 1, waiting: 2, someday: 3, done: 4 }
 export function sortTasks(a: Task, b: Task): number {
   if (a.status !== b.status) return STATUS_RANK[a.status] - STATUS_RANK[b.status]
   return a.order - b.order
+}
+
+const PRIORITY_RANK = { high: 0, normal: 1, low: 2 }
+
+export function byPriority(a: Task, b: Task): number {
+  return PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]
+}
+
+/** Order of a day's plan: what is done sinks to the end, the rest by priority, then the default order. */
+export function sortForDay(a: Task, b: Task): number {
+  const done = Number(a.status === 'done') - Number(b.status === 'done')
+  return done || byPriority(a, b) || sortTasks(a, b)
 }
 
 export const URGENCY_HORIZON_DAYS = 14
@@ -259,14 +272,13 @@ export const URGENCY_HORIZON_DAYS = 14
  * Ties keep the manual order.
  */
 export function urgencyComparator(today: ISODate, horizonDays = URGENCY_HORIZON_DAYS): (a: Task, b: Task) => number {
-  const prio = { high: 0, normal: 1, low: 2 }
   const tier = (t: Task) => (!t.dueDate ? 1 : daysBetween(today, t.dueDate) <= horizonDays ? 0 : 2)
   return (a, b) => {
     const ta = tier(a)
     const tb = tier(b)
     if (ta !== tb) return ta - tb
     if (ta !== 1 && a.dueDate !== b.dueDate) return compareISO(a.dueDate!, b.dueDate!)
-    if (prio[a.priority] !== prio[b.priority]) return prio[a.priority] - prio[b.priority]
+    if (a.priority !== b.priority) return byPriority(a, b)
     return a.order - b.order
   }
 }

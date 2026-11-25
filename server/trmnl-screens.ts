@@ -14,7 +14,7 @@ import {
   leftoverTasks,
   safeTimes,
   sortByTime,
-  sortTasks,
+  sortForDay,
   tasksPlannedOn,
   visibleBlocks,
   WORKSHOP_FULL_DAY_MINUTES,
@@ -195,7 +195,7 @@ function todos(c: Ctx, view: { width: number; height: number }, compact: boolean
     row(true, task.title, { project: project(task.projectId), mark: mark(task), time: task.plannedStart ? fmtTime(task.plannedStart, c.locale) : undefined })
   const planned = tasksPlannedOn(d.tasks, today).filter(isOpen)
   const timed = planned.filter((x) => x.plannedStart).sort(sortByTime)
-  const untimed = planned.filter((x) => !x.plannedStart).sort(sortTasks)
+  const untimed = planned.filter((x) => !x.plannedStart).sort(sortForDay)
   // Then, as on Today: unfinished tasks planned for an earlier day, deadlines not yet in today's plan,
   // and one next step per project blocked in the week plan.
   const leftovers = leftoverTasks(d.tasks, today)

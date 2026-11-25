@@ -5,7 +5,7 @@ import type { ISODate, Project, ProjectColor, Task } from '@/domain/types'
 import { compareISO, fmtDate, fmtWeekday, todayISO } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, Chip, cx } from './ui'
+import { Button, Checkbox, Chip, Input, cx } from './ui'
 
 export function useLocale(): string {
   const { i18n } = useTranslation()
@@ -54,6 +54,45 @@ export function fmtEstimate(min: number | undefined, t: (k: 'estimate.15' | 'est
     default:
       return min >= 60 ? `${Math.round((min / 60) * 10) / 10} h` : `${min} min`
   }
+}
+
+/**
+ * High priority of an open task: a short amber bar. Above the title where the row has two lines,
+ * `inline` before the title where it has one. Low priority is shown by a muted title (`priorityTone`).
+ */
+export function PriorityBar({ task, inline }: { task: Task; inline?: boolean }) {
+  const { t } = useTranslation()
+  if (task.priority !== 'high' || task.status === 'done') return null
+  return <span role="img" aria-label={`${t('task.priority')}: ${t('priority.high')}`} title={`${t('task.priority')}: ${t('priority.high')}`} className={cx('rounded-full bg-amber', inline ? 'h-1 w-3 shrink-0' : 'mb-1 block h-1 w-6')} />
+}
+
+export function priorityTone(task: Task): string | false {
+  return task.priority === 'low' && task.status !== 'done' && 'text-ink-2'
+}
+
+/**
+ * The planned day: "Today" with one click (again to clear), any other day with the date field.
+ * Both controls name themselves: inside a Field the caption would otherwise become the name of the chip alone.
+ */
+export function PlannedDateInput({ value, onChange }: { value: string; onChange: (date: string) => void }) {
+  const { t } = useTranslation()
+  const today = todayISO()
+  const isToday = value === today
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        aria-pressed={isToday}
+        aria-label={t('today.addToDay')}
+        title={t('today.addToDay')}
+        onClick={() => onChange(isToday ? '' : today)}
+        className={cx('h-7 shrink-0 rounded-full border px-2.5 text-[12px] transition-colors', isToday ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2')}
+      >
+        {t('common.today')}
+      </button>
+      <Input type="date" aria-label={t('task.planned')} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1" />
+    </div>
+  )
 }
 
 /** "Today" / "Tomorrow" / "Mon 21 Oct" */

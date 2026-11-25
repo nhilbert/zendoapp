@@ -265,6 +265,8 @@
     "nextMissing": "{{project}} needs a next action",
     "pick": "Pick",
     "addNext": "Add next action…",
+    "quickAdd": "New task for today…",
+    "quickAddDay": "New task for this day…",
     "noEvents": "No events",
     "allDay": "all day",
     "dropHere": "Drop here",

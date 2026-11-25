@@ -6,13 +6,13 @@ import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Target, Video, X } from 
 import { BLOCK_SIZE_LABEL, type ISODate, type PlanBlock, type Task } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
 import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, nowHHMM, todayISO } from '@/domain/dates'
-import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortTasks, tasksPlannedOn } from '@/domain/selectors'
+import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, Swipeable, collision, useDndSensors } from '@/components/dnd'
 import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, Textarea, cx, useIsPhone, useLocalState } from '@/components/ui'
-import { ProjectDot, TaskMeta, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
 
@@ -51,9 +51,10 @@ export default function TodayPage() {
   const [phoneView, setPhoneView] = useState<'plan' | 'timeline'>('plan')
 
   const dayEvents = eventsOn(events, date)
-  const planned = tasksPlannedOn(tasks, date).sort(sortTasks)
+  const planned = tasksPlannedOn(tasks, date)
   const timed = planned.filter((x) => x.plannedStart).sort(sortByTime)
-  const untimed = planned.filter((x) => !x.plannedStart)
+  // Without a time of day the plan reads top down: high priority first, done last.
+  const untimed = planned.filter((x) => !x.plannedStart).sort(sortForDay)
   const cap = dayCapacity(date, settings, events, blocks, tasks)
   // Rollover: on today, unfinished tasks from earlier days are offered once (and not repeated among the candidates).
   const leftovers = date === today ? leftoverTasks(tasks, today) : []
@@ -252,6 +253,7 @@ export default function TodayPage() {
                   </ul>
                 )}
               </Droppable>
+              <QuickAdd date={date} isToday={date === today} />
             </div>
 
             {/* dropping a planned task here takes it off the day */}
@@ -341,7 +343,8 @@ function Leftovers({ tasks, today }: { tasks: Task[]; today: ISODate }) {
               <Checkbox checked={false} onChange={(v) => completeTask(task.id, v)} className="shrink-0" />
               <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
                 <ProjectDot color={project?.color ?? null} size={6} />
-                <span className="truncate">{task.title}</span>
+                <PriorityBar task={task} inline />
+                <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
                 <span className="tnum shrink-0 text-[11px] text-ink-3">{fmtDate(task.plannedDate!, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                 {(overdue || dueToday) && (
                   <Chip tone={overdue ? 'rose' : 'amber'} className="shrink-0">
@@ -492,7 +495,10 @@ function TaskBlock({ task }: { task: Task }) {
     >
       <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[2px] scale-90" />
       <div className="min-w-0">
-        <div className={cx('truncate text-[12.5px] leading-tight', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className="flex items-center gap-1.5 text-[12.5px] leading-tight">
+          <PriorityBar task={task} inline />
+          <span className={cx('truncate', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</span>
+        </div>
         {(task.estimateMinutes ?? 30) >= 45 && (
           <div className="tnum mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-3">
             <span className="whitespace-nowrap">
@@ -516,10 +522,35 @@ function PlanRow({ task, overlay }: { task: Task; overlay?: boolean }) {
     <div className={cx('flex items-start gap-3 rounded-lg px-2 py-2', overlay ? 'card w-[320px] shadow-[var(--shadow)]' : 'hover:bg-surface-2')}>
       <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[3px]" />
       <div className="min-w-0 flex-1">
-        <div className={cx('text-[14px] leading-snug', task.status === 'done' && 'strike')}>{task.title}</div>
+        <PriorityBar task={task} />
+        <div className={cx('text-[14px] leading-snug', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</div>
         <TaskMeta task={task} hidePlanned className="mt-1" />
       </div>
     </div>
+  )
+}
+
+/** Direct entry: type a task, Enter puts it on the day's plan as a chore (no project). Everything else can follow in the drawer. */
+function QuickAdd({ date, isToday }: { date: ISODate; isToday: boolean }) {
+  const { t } = useTranslation()
+  const addTask = useStore((s) => s.addTask)
+  const [value, setValue] = useState('')
+  const label = isToday ? t('today.quickAdd') : t('today.quickAddDay')
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (value.trim()) addTask({ title: value, projectId: null, status: 'next', plannedDate: date })
+        setValue('')
+      }}
+      className="flex items-center gap-3 px-2"
+    >
+      {/* as wide as a row's checkbox, so the text lines up with the titles above */}
+      <span className="flex w-[18px] shrink-0 justify-center text-ink-3">
+        <Plus size={14} />
+      </span>
+      <input value={value} onChange={(e) => setValue(e.target.value)} placeholder={label} aria-label={label} className="w-full min-w-0 bg-transparent py-2 text-[14px] placeholder:text-ink-3 focus:outline-none" />
+    </form>
   )
 }
 
@@ -547,7 +578,8 @@ function CandidateRow({ task, date }: { task: Task; date: ISODate }) {
     <li className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-2">
       <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
         <ProjectDot color={project?.color ?? null} size={6} />
-        <span className="truncate">{task.title}</span>
+        <PriorityBar task={task} inline />
+        <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
         {task.status === 'next' && project && <span className="text-[10px] uppercase tracking-wide text-accent">{t('today.nextAction')}</span>}
       </button>
       <IconButton label={t('today.addToDay')} onClick={() => scheduleTask(task.id, date)} className="reveal opacity-0 group-hover:opacity-100">

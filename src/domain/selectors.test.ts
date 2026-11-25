@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent, PlanBlock, Project, Settings, Task } from './types'
 import { DEFAULT_SETTINGS } from './types'
-import { candidatesForDay, dayCapacity, isOverplanned, leftoverTasks, upcomingMeetings, visibleBlocks } from './selectors'
+import { candidatesForDay, dayCapacity, isOverplanned, leftoverTasks, sortForDay, upcomingMeetings, visibleBlocks } from './selectors'
 import { isHHMM, isISODate, nextOccurrence } from './dates'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, workdayStart: '08:00', workdayEnd: '18:00', dayCapacityHours: 8 }
@@ -119,6 +119,42 @@ describe('leftoverTasks (rollover)', () => {
       task({ id: 'unplanned' }),
     ]
     expect(leftoverTasks(tasks, '2026-10-20').map((t) => t.id)).toEqual(['older', 'yesterday'])
+  })
+  it('puts high priority first and low last, whatever the day they were planned for', () => {
+    const tasks = [
+      task({ id: 'low', plannedDate: '2026-10-15', priority: 'low' }),
+      task({ id: 'normal', plannedDate: '2026-10-16' }),
+      task({ id: 'high', plannedDate: '2026-10-19', priority: 'high' }),
+    ]
+    expect(leftoverTasks(tasks, '2026-10-20').map((t) => t.id)).toEqual(['high', 'normal', 'low'])
+  })
+})
+
+describe('day plan order', () => {
+  const task = (p: Partial<Task>): Task => ({ id: p.id ?? 'x', title: 't', projectId: null, status: 'todo', priority: 'normal', notes: [], order: 0, createdAt: '', updatedAt: '', ...p })
+  it('sortForDay: by priority, done last, ties in the default order (status, then manual order)', () => {
+    const tasks = [
+      task({ id: 'low', priority: 'low', status: 'next' }),
+      task({ id: 'done-high', priority: 'high', status: 'done' }),
+      task({ id: 'normal-2', order: 2 }),
+      task({ id: 'normal-1', order: 1 }),
+      task({ id: 'normal-next', order: 5, status: 'next' }),
+      task({ id: 'high', priority: 'high', order: 9 }),
+    ]
+    expect(tasks.sort(sortForDay).map((t) => t.id)).toEqual(['high', 'normal-next', 'normal-1', 'normal-2', 'low', 'done-high'])
+  })
+  it('candidatesForDay lists each group by priority and keeps the order of equals', () => {
+    const tasks = [
+      task({ id: 'late-normal', dueDate: '2026-10-10' }),
+      task({ id: 'late-high', dueDate: '2026-10-12', priority: 'high' }),
+      task({ id: 'chore-low', status: 'next', priority: 'low' }),
+      task({ id: 'chore-a', status: 'next' }),
+      task({ id: 'chore-b', status: 'next' }),
+      task({ id: 'chore-high', status: 'next', priority: 'high' }),
+    ]
+    const c = candidatesForDay('2026-10-20', tasks, [], [])
+    expect(c.overdue.map((t) => t.id)).toEqual(['late-high', 'late-normal'])
+    expect(c.chores.map((t) => t.id)).toEqual(['chore-high', 'chore-a', 'chore-b', 'chore-low'])
   })
 })
 

@@ -20,7 +20,7 @@ import { useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, useDndSensors } from '@/components/dnd'
 import { Checkbox, IconButton, PageHeader, Segmented, cx, isTyping, useIsPhone, useLocalState } from '@/components/ui'
-import { ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
+import { PriorityBar, ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
 
 const CHORES = '__chores__'
 /** color null = chores (neutral dot); no color = "all projects" (no dot). */
@@ -412,7 +412,7 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
         <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('status.done')} />
       </span>
       <div className="min-w-0 flex-1">
-        {task.priority === 'high' && task.status !== 'done' && <span className="mb-1 block h-1 w-6 rounded-full bg-amber" />}
+        <PriorityBar task={task} />
         <div className={cx('text-[13.5px] leading-snug', task.status === 'done' && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject={hideProject} className="mt-1.5" />
       </div>
