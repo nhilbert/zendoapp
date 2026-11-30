@@ -222,3 +222,28 @@ describe('TRMNL plugin flow', () => {
     expect((await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'norman@example.de' } }) })).status).toBe(401)
   })
 })
+
+
+describe('DAY-11 TRMNL order', () => {
+  const titles = (markup: string) => [...markup.matchAll(/class="z-tt">([^<]+)</g)].map((m) => m[1])
+  it.each(['planned', 'overdue', 'due', 'blocks'] as const)('%s keeps high, normal, low order in every display size', (group) => {
+    const priorities = ['low', 'normal', 'high'] as const
+    const projects = priorities.map((id) => project({ id, name: id }))
+    const tasks = priorities.map((priority) => task({ id: priority, title: priority, priority,
+      ...(group === 'planned' ? { plannedDate: TODAY } : group === 'blocks' ? { projectId: priority, status: 'next' as const } : { dueDate: group === 'due' ? TODAY : '2026-10-25' }),
+    }))
+    tasks.splice(1, 0, task({ id: 'done', title: 'done', priority: 'high', plannedDate: TODAY, status: 'done' }))
+    const state: DisplayState = { ...STATE, projects, tasks, events: [], blocks: group === 'blocks' ? priorities.map((id) => ({ id, projectId: id, date: TODAY, size: 0.25 })) : [] }
+    for (const markup of Object.values(renderScreens('todos', state, TODAY, '08:15'))) {
+      expect(titles(markup)).toEqual(['high', 'normal', 'low'])
+    }
+  })
+  it('keeps timed tasks chronological ahead of untimed tasks in every display size', () => {
+    const state = { ...STATE, projects: [], events: [], blocks: [], tasks: [
+      task({ id: 'late', title: 'late', priority: 'high', plannedDate: TODAY, plannedStart: '14:00' }),
+      task({ id: 'untimed', title: 'untimed', priority: 'high', plannedDate: TODAY }),
+      task({ id: 'early', title: 'early', priority: 'low', plannedDate: TODAY, plannedStart: '09:00' }),
+    ] }
+    for (const markup of Object.values(renderScreens('todos', state, TODAY, '08:15'))) expect(titles(markup)).toEqual(['early', 'late', 'untimed'])
+  })
+})

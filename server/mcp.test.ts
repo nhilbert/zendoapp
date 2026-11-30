@@ -50,4 +50,25 @@ describe('MCP endpoint', () => {
     expect(json(r).error).toMatch(/no project/)
     await client.close()
   })
+
+  it('plan_day returns chronological timed tasks, then untimed priorities with done last (DAY-11)', async () => {
+    const { client, ready } = connect(app)
+    await ready
+    try {
+      const date = '2026-11-25'
+      const tasks = [
+        { title: 'low', priority: 'low' },
+        { title: 'done', priority: 'high', status: 'done' },
+        { title: 'later', priority: 'high', plannedStart: '14:00' },
+        { title: 'normal' },
+        { title: 'high', priority: 'high' },
+        { title: 'earlier', priority: 'low', plannedStart: '09:00' },
+      ]
+      for (const task of tasks) await client.callTool({ name: 'task_create', arguments: { ...task, plannedDate: date } })
+      const day = json(await client.callTool({ name: 'plan_day', arguments: { date } }))
+      expect(day.planned.map((t: { title: string }) => t.title)).toEqual(['earlier', 'later', 'high', 'normal', 'low', 'done'])
+    } finally {
+      await client.close()
+    }
+  })
 })
