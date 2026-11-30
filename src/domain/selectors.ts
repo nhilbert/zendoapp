@@ -237,9 +237,11 @@ export function candidatesForDay(
       return { project, task: next }
     })
     .filter((x): x is { project: Project; task: Task | undefined } => x !== null)
+    // Missing next actions are hints, not tasks; keep them after the sorted suggestions.
+    .sort((a, b) => a.task && b.task ? sortForDay(a.task, b.task) : Number(!a.task) - Number(!b.task))
   const chores = open.filter((t) => t.projectId === null && t.status === 'next' && !listed.has(t.id) && !waitsForLater(t))
-  // Within each group the important ones come first (the sort is stable: ties keep their order).
-  return { overdue: overdue.sort(byPriority), due: due.sort(byPriority), fromBlocks, chores: chores.sort(byPriority) }
+  // Use the day's priority and default order within every candidate group.
+  return { overdue: overdue.sort(sortForDay), due: due.sort(sortForDay), fromBlocks, chores: chores.sort(sortForDay) }
 }
 
 const STATUS_RANK = { next: 0, todo: 1, waiting: 2, someday: 3, done: 4 }

@@ -191,3 +191,50 @@ describe('Ops review fixes', () => {
     expect(() => ops.taskUpdate(t.id!, { project: 'Old' })).toThrow(/archived/)
   })
 })
+
+
+describe('DAY-11 MCP day order', () => {
+  const permutations = [
+    ['low', 'done', 'high'], ['low', 'high', 'done'], ['done', 'low', 'high'],
+    ['done', 'high', 'low'], ['high', 'low', 'done'], ['high', 'done', 'low'],
+  ]
+  it.each(permutations)('orders untimed tasks regardless of input: %s, %s, %s', (...ids) => {
+    const { ops } = setup()
+    for (const id of ids) ops.taskCreate({ title: id, plannedDate: TODAY, priority: id === 'low' ? 'low' : 'high', status: id === 'done' ? 'done' : 'todo' })
+    const day = ops.day() as { planned: { title: string }[] }
+    expect(day.planned.map((t) => t.title)).toEqual(['high', 'low', 'done'])
+  })
+
+  it('keeps timed tasks chronological, then untimed priority, status and manual order', () => {
+    const { repo, ops } = setup()
+    const input: Partial<Task>[] = [
+      { title: 'low', priority: 'low' },
+      { title: 'late', plannedStart: '14:00', priority: 'high' },
+      { title: 'normal-2', order: 2 },
+      { title: 'done', priority: 'high', status: 'done' },
+      { title: 'normal-1', order: 1 },
+      { title: 'normal-next', status: 'next', order: 9 },
+      { title: 'high', priority: 'high' },
+      { title: 'early-done', plannedStart: '08:00', priority: 'low', status: 'done' },
+    ]
+    repo.applyChanges({ upserts: { tasks: input.map((t, i) => ({ id: String(i), title: '', status: 'todo', priority: 'normal', projectId: null, order: 0, notes: [], createdAt: '', updatedAt: '', plannedDate: TODAY, ...t })) } })
+    const day = ops.day() as { planned: { title: string }[] }
+    expect(day.planned.map((t) => t.title)).toEqual(['early-done', 'late', 'high', 'normal-next', 'normal-1', 'normal-2', 'low', 'done'])
+  })
+
+  it('orders overdue, due-today, chore and block suggestions by priority', () => {
+    const { ops } = setup()
+    for (const priority of ['low', 'normal', 'high'] as const) {
+      ops.taskCreate({ title: `late-${priority}`, dueDate: '2026-10-19', priority })
+      ops.taskCreate({ title: `due-${priority}`, dueDate: TODAY, priority })
+      ops.taskCreate({ title: `chore-${priority}`, status: 'next', priority })
+      ops.projectCreate({ name: priority })
+      ops.taskCreate({ title: `block-${priority}`, project: priority, status: 'next', priority })
+      ops.blockAdd(TODAY, priority, 0.25)
+    }
+    const day = ops.day() as Record<string, { title: string }[]>
+    for (const [key, prefix] of [['overdue', 'late'], ['dueToday', 'due'], ['nextChores', 'chore'], ['suggestedFromBlocks', 'block']]) {
+      expect(day[key].map((t) => t.title)).toEqual(['high', 'normal', 'low'].map((p) => `${prefix}-${p}`))
+    }
+  })
+})

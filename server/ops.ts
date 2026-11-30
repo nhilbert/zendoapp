@@ -616,9 +616,11 @@ export class Ops {
     const blocks = visibleBlocks(d.blocks, d.projects, false)
     const tasks = this.workable(d)
     const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
-    const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortForDay(a, b))
+    const dayTasks = tasksPlannedOn(tasks, date)
+    // Match Today and TRMNL: keep the timeline chronological and sort only untimed tasks by priority.
+    const planned = [...dayTasks.filter((t) => t.plannedStart).sort(sortByTime), ...dayTasks.filter((t) => !t.plannedStart).sort(sortForDay)]
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
-    const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date) : []
+    const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date).sort(sortForDay) : []
     const exclude = new Set([...leftovers, ...planned].map((t) => t.id))
     const cand = candidatesForDay(date, tasks, blocks, d.projects, exclude)
     return compact({
