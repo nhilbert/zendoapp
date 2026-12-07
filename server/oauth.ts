@@ -456,7 +456,10 @@ export class OAuthServer {
       if (!user) return c.json({ error: 'forbidden' }, 403)
       return c.json({ armedUntil: this.local ? null : new Date(this.arm(user)).toISOString(), resource: this.resource })
     })
-    app.delete('/connections/:id', (c) => c.json({ ok: this.disconnect(c.req.param('id')) }))
+    app.delete('/connections/:id', (c) => {
+      if (!who(c)) return c.json({ error: 'forbidden' }, 403)
+      return c.json({ ok: this.disconnect(c.req.param('id')) })
+    })
     return app
   }
 }

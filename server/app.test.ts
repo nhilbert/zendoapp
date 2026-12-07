@@ -58,6 +58,15 @@ describe('API', () => {
     expect(capture.status).toBe(201)
     expect((await (await app.request('/api/state', { headers: H })).json()).inbox[0].text).toBe('from curl')
   })
+  it('answers a server error without its internal message', async () => {
+    const repo = new Repo(openDb(':memory:'))
+    repo.loadState = () => {
+      throw new Error('SQLITE_CORRUPT: database disk image is malformed at /data/zendo.db')
+    }
+    const res = await createApp({ repo }).request('/api/state', { headers: H })
+    expect(res.status).toBe(500)
+    expect(await res.json()).toEqual({ error: 'internal_error' })
+  })
   it('answers 503 not_configured for the calendar when no app registration exists', async () => {
     const { calendarService } = await import('./calendar.ts')
     const repo = new Repo(openDb(':memory:'))
@@ -78,6 +87,15 @@ describe('UI files', () => {
   it('serves the page for app routes and existing assets as they are', async () => {
     expect(await (await app.request('/clarify')).text()).toContain('<title>Zendo')
     expect((await app.request('/assets/ai-NEW.js')).status).toBe(200)
+  })
+
+  it('sends the page with a content security policy that keeps it to its own origin', async () => {
+    const res = await app.request('/today')
+    expect(res.headers.get('content-security-policy')).toContain("script-src 'self'")
+    expect(res.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(res.headers.get('x-frame-options')).toBe('DENY')
+    expect(res.headers.get('x-content-type-options')).toBe('nosniff')
+    expect((await app.request('/assets/ai-NEW.js')).headers.get('content-security-policy')).toBeNull()
   })
 
   it('answers 404 for an asset of an earlier build instead of the page', async () => {

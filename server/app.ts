@@ -24,15 +24,45 @@ export interface AppOptions {
   access?: Access
 }
 
+/**
+ * For the app's own pages: the built UI loads scripts, styles, fonts and data from its own origin only, and
+ * nothing may frame it. Pages that set their own policy (the approval pages, server/oauth.ts) keep theirs.
+ */
+export const APP_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:",
+  "font-src 'self' data:",
+  "connect-src 'self'",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ')
+
 export function createApp({ repo, calendar, ai, mcp, oauth, trmnl, staticDir, publicUrl, access }: AppOptions): Hono {
   const app = new Hono()
+
+  app.use('*', async (c, next) => {
+    await next()
+    const h = c.res.headers
+    h.set('X-Content-Type-Options', 'nosniff')
+    if (!(h.get('content-type') ?? '').startsWith('text/html')) return
+    if (!h.has('Content-Security-Policy')) h.set('Content-Security-Policy', APP_CSP)
+    if (!h.has('X-Frame-Options')) h.set('X-Frame-Options', 'DENY')
+    if (!h.has('Referrer-Policy')) h.set('Referrer-Policy', 'same-origin')
+  })
 
   app.get('/api/health', (c) => c.json({ ok: true, version: STORE_VERSION, initialized: repo.isInitialized() }))
   app.use('/api/*', guard(publicUrl, access))
   app.onError((err, c) => {
     if (err instanceof BadRequest) return c.json({ error: err.message }, 400)
+    // The details stay in the server log; the browser learns only that it failed.
     console.error('API error:', err)
-    return c.json({ error: err.message ?? 'error' }, 500)
+    return c.json({ error: 'internal_error' }, 500)
   })
 
   app.get('/api/state', (c) => c.json({ ...repo.loadState(), initialized: repo.isInitialized(), changedAt: repo.changedAt() }))

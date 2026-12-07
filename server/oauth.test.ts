@@ -240,4 +240,18 @@ describe('OAuth for /mcp', () => {
     expect((await callMcp(ctx.app, tokens.access_token)).status).toBe(401)
     expect(ctx.oauth.connections()).toEqual([])
   })
+
+  it('disconnects only for someone who may approve, like the other Settings routes', async () => {
+    const ctx = setup()
+    const { clientId } = await connect(ctx)
+    // Through a proxy (x-forwarded-for) the request is no longer "a browser on this machine".
+    const res = await ctx.app.request(`/api/mcp/connections/${clientId}`, { method: 'DELETE', headers: { 'x-zendo': '1', host: '127.0.0.1:5174', 'x-forwarded-for': '203.0.113.9' } })
+    expect(res.status).toBe(403)
+    expect(ctx.oauth.connections().map((c) => c.id)).toEqual([clientId])
+  })
+  it('keeps the stricter policy of its approval pages', async () => {
+    const ctx = setup()
+    const res = await ctx.app.request('/oauth/authorize?client_id=unknown', { headers: LOCAL })
+    expect(res.headers.get('content-security-policy')).toContain("default-src 'none'")
+  })
 })
