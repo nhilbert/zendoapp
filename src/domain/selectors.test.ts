@@ -143,7 +143,7 @@ describe('day plan order', () => {
     ]
     expect(tasks.sort(sortForDay).map((t) => t.id)).toEqual(['high', 'normal-next', 'normal-1', 'normal-2', 'low', 'done-high'])
   })
-  it('candidatesForDay lists each group by priority and keeps the order of equals', () => {
+  it('candidatesForDay lists each group by priority and keeps exact ties stable', () => {
     const tasks = [
       task({ id: 'late-normal', dueDate: '2026-10-10' }),
       task({ id: 'late-high', dueDate: '2026-10-12', priority: 'high' }),
@@ -268,5 +268,29 @@ describe('upcomingMeetings', () => {
     ]
     expect(upcomingMeetings(events, 'p', DATE, '10:00').map((e) => e.id)).toEqual(['running', 'allDay', 'later'])
     expect(upcomingMeetings(events, null, DATE, '10:00').map((e) => e.id)).toEqual(['none'])
+  })
+})
+
+
+describe('DAY-11 candidate groups', () => {
+  const task = (p: Partial<Task>): Task => ({ id: 'x', title: 't', projectId: null, status: 'todo', priority: 'normal', notes: [], order: 0, createdAt: '', updatedAt: '', ...p })
+  it.each(['overdue', 'due', 'chores'] as const)('%s uses priority, then status and manual order, and excludes done', (group) => {
+    const extra = group === 'chores' ? { status: 'next' as const } : { dueDate: group === 'due' ? DATE : '2026-10-19' }
+    const input = [
+      task({ ...extra, id: 'low', priority: 'low' }),
+      task({ ...extra, id: 'normal-2', order: 2 }),
+      task({ ...extra, id: 'done', priority: 'high', status: 'done' }),
+      task({ ...extra, id: 'normal-1', order: 1 }),
+      task({ ...extra, id: 'high', priority: 'high' }),
+      ...(group === 'chores' ? [] : [task({ ...extra, id: 'normal-next', status: 'next', order: 9 })]),
+    ]
+    expect(candidatesForDay(DATE, input, [], [])[group].map((t) => t.id)).toEqual(['high', ...(group === 'chores' ? [] : ['normal-next']), 'normal-1', 'normal-2', 'low'])
+  })
+  it('sorts block suggestions by task priority and manual order, with missing-action hints last', () => {
+    const ids = ['missing', 'low', 'normal-2', 'normal-1', 'high']
+    const projects: Project[] = ids.map((id) => ({ id, name: id, status: 'active', color: 'sage', createdAt: '', updatedAt: '' }))
+    const blocks: PlanBlock[] = ids.map((id) => ({ id, projectId: id, date: DATE, size: 0.25 }))
+    const tasks = ids.slice(1).map((id) => task({ id, projectId: id, status: 'next', priority: id === 'high' ? 'high' : id === 'low' ? 'low' : 'normal', order: id === 'normal-2' ? 2 : 1 }))
+    expect(candidatesForDay(DATE, tasks, blocks, projects).fromBlocks.map((x) => x.project.id)).toEqual(['high', 'normal-1', 'normal-2', 'low', 'missing'])
   })
 })
