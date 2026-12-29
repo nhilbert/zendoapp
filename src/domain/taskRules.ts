@@ -1,4 +1,4 @@
-import type { Project, ProjectColor, Task, TaskStatus } from './types.ts'
+import type { ISODate, Project, ProjectColor, RegularDates, Task, TaskStatus } from './types.ts'
 import { PROJECT_COLORS } from './types.ts'
 import { addDaysISO, daysBetween, nextOccurrenceFrom, todayISO } from './dates.ts'
 
@@ -8,12 +8,55 @@ import { addDaysISO, daysBetween, nextOccurrenceFrom, todayISO } from './dates.t
  */
 
 const now = () => new Date().toISOString()
-const uid = () => crypto.randomUUID()
 
 export function nextColor(projects: Project[]): ProjectColor {
   const used = new Map<ProjectColor, number>()
   for (const p of projects) used.set(p.color, (used.get(p.color) ?? 0) + 1)
   return [...PROJECT_COLORS].sort((a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0))[0]
+}
+
+/**
+ * The id of the occurrence a completion creates: always the same for a task and a date, so two devices
+ * that complete it before they sync create one record. Four 32-bit hashes, in the form of a UUID.
+ */
+function occurrenceId(originId: string, date: ISODate): string {
+  const text = `${originId}@${date}`
+  const hex = [0x9e3779b9, 0x85ebca6b, 0xc2b2ae35, 0x27d4eb2f]
+    .map((seed) => {
+      let h = seed
+      for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+      h = Math.imul(h ^ (h >>> 16), 0x85ebca6b)
+      h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35)
+      return ((h ^ (h >>> 16)) >>> 0).toString(16).padStart(8, '0')
+    })
+    .join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+const datesOf = (t: RegularDates): RegularDates => ({ dueDate: t.dueDate, plannedDate: t.plannedDate, plannedStart: t.plannedStart })
+/** The date a series goes by: the deadline, or else the planned day. */
+const baseOf = (t: RegularDates) => t.dueDate ?? t.plannedDate
+
+/** "From now on": the dates the occurrence has now set the rhythm. */
+export function repeatFromHere(t: Task): Partial<Task> {
+  return { regularDates: undefined, recurrenceAnchor: baseOf(t) }
+}
+
+/**
+ * Keeps a recurring task's rhythm right after an edit. Changed dates apply to this occurrence only and the
+ * regular ones are remembered, unless they are to count from now on (`always`); the first date a series
+ * gets defines it. Another recurrence starts over from the current dates.
+ */
+export function withSeries(before: Task, after: Task, always = false): Task {
+  if (!after.recurrence || after.recurrence !== before.recurrence) {
+    return after.recurrenceAnchor || after.regularDates ? { ...after, recurrenceAnchor: undefined, regularDates: undefined } : after
+  }
+  if (always) return { ...after, ...repeatFromHere(after) }
+  const same = (a: RegularDates, b: RegularDates) => a.dueDate === b.dueDate && a.plannedDate === b.plannedDate
+  if (same(before, after)) return after
+  const regular = before.regularDates ?? datesOf(before)
+  if (!baseOf(regular)) return { ...after, ...repeatFromHere(after) }
+  return { ...after, regularDates: same(regular, after) ? undefined : regular }
 }
 
 /** Mark a task done; a recurring task spawns its next occurrence (dates shifted, kept in the future). */
@@ -24,13 +67,18 @@ export function completeWithRecurrence(tasks: Task[], target: Task): Task[] {
   )
   if (target.recurrence && target.status !== 'done') {
     const today = todayISO()
-    const base = target.dueDate ?? target.plannedDate ?? today
-    const anchor = target.recurrenceAnchor ?? base
-    const next = nextOccurrenceFrom(anchor, target.recurrence, base > today ? base : today)
-    const shift = daysBetween(base, next)
+    const regular = target.regularDates ?? datesOf(target)
+    const slot = baseOf(regular) ?? today
+    const anchor = target.recurrenceAnchor ?? slot
+    // beyond its regular date, the date it was moved to, and today
+    const next = nextOccurrenceFrom(anchor, target.recurrence, [slot, baseOf(target) ?? slot, today].sort().at(-1)!)
+    const id = occurrenceId(target.id, next)
+    // completed before, reopened, and the occurrence was edited meanwhile: it stays the next one
+    if (result.some((t) => t.id === id)) return result
+    const shift = daysBetween(slot, next)
     const clone: Task = {
       ...target,
-      id: uid(),
+      id,
       status: target.status,
       notes: [],
       order: Date.now(),
@@ -39,9 +87,12 @@ export function completeWithRecurrence(tasks: Task[], target: Task): Task[] {
       completedAt: undefined,
       statusBeforeDone: undefined,
       recurrenceAnchor: anchor,
+      regularDates: undefined,
       spawnedFrom: target.id,
-      dueDate: target.dueDate ? addDaysISO(target.dueDate, shift) : undefined,
-      plannedDate: target.plannedDate ? addDaysISO(target.plannedDate, shift) : undefined,
+      dueDate: regular.dueDate ? addDaysISO(regular.dueDate, shift) : undefined,
+      // a series without any date gets its rhythm as a planned day, so it does not come back at once
+      plannedDate: regular.plannedDate ? addDaysISO(regular.plannedDate, shift) : regular.dueDate ? undefined : next,
+      plannedStart: regular.plannedDate ? regular.plannedStart : undefined,
     }
     result = [...(clone.status === 'next' ? withSingleNext(result, clone.id, clone.projectId) : result), clone]
   }

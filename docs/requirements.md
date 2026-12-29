@@ -79,7 +79,7 @@ Priority: **M** must, **S** should, **C** could.
 
 ### 5.4 Chores
 - **CHR-1 (M) [P]** Actions without project; appear on the board and as "chores up next" candidates on Today.
-- **CHR-2 (M) [P]** Recurring chores (daily … yearly) – completing one creates the next occurrence with shifted dates, kept in the future.
+- **CHR-2 (M) [P]** Recurring chores (daily … yearly) – completing one creates the next occurrence with shifted dates, kept in the future (without any date: planned for the next occurrence). Changing the date of a recurring action, in the drawer or by dragging, applies once: the next one follows the regular rhythm and does not fall into the same period again. The drawer then offers "just this once / from now on"; "from now on" makes the new date the rhythm. Another recurrence starts from the current date.
 
 ### 5.5 Board (kanban)
 - **BRD-1 (M) [P]** Columns: Next action · To do · Waiting · Someday · Done (last 7 days). Drag between columns; dropping into "Next action" applies the invariant.

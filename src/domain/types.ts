@@ -91,6 +91,8 @@ export interface TaskNote {
   createdAt: ISODateTime
 }
 
+export type RegularDates = Pick<Task, 'dueDate' | 'plannedDate' | 'plannedStart'>
+
 export interface Task {
   id: string
   title: string
@@ -110,6 +112,8 @@ export interface Task {
   recurrence?: Recurrence
   /** First due/planned date of the recurring series; keeps "the 31st" from drifting after February. */
   recurrenceAnchor?: ISODate
+  /** Only while this occurrence was moved "just this once": the dates it would regularly have; the next one follows them. */
+  regularDates?: RegularDates
   /** Id of the completed task this occurrence was spawned from (removed again if that completion is undone). */
   spawnedFrom?: string
   /** Status the task had before it was completed, restored when un-completed. */

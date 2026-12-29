@@ -16,7 +16,7 @@ import type {
 import { DEFAULT_SETTINGS } from '@/domain/types'
 import { buildSampleData } from '@/domain/sample'
 import { todayISO } from '@/domain/dates'
-import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSingleNext } from '@/domain/taskRules'
+import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSeries, withSingleNext } from '@/domain/taskRules'
 import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
 import { type Deletion, deletionOf, goalDeletion, restoreDeletion } from '@/domain/undo'
@@ -219,7 +219,10 @@ export const useStore = create<State>()(
           const target = s.tasks.find((t) => t.id === id)
           if (!target) return {}
           const status = patch.status ?? (patch.projectId === undefined ? target.status : statusInProject(s.tasks, target, patch.projectId))
-          let tasks = s.tasks.map((t) => (t.id === id ? { ...t, ...patch, status, updatedAt: now() } : t))
+          let edited: Task = { ...target, ...patch, status, updatedAt: now() }
+          // a patch that sets the rhythm itself ("from now on") is taken as it is
+          if (!('regularDates' in patch)) edited = withSeries(target, edited)
+          let tasks = s.tasks.map((t) => (t.id === id ? edited : t))
           const updated = tasks.find((t) => t.id === id)
           if (updated && updated.status === 'next') tasks = withSingleNext(tasks, id, updated.projectId)
           return { tasks }
@@ -285,13 +288,13 @@ export const useStore = create<State>()(
       scheduleTask: (id, date, start) =>
         set((s) => ({
           tasks: s.tasks.map((t) =>
-            t.id === id ? { ...t, plannedDate: date, plannedStart: date ? start : undefined, updatedAt: now() } : t,
+            t.id === id ? withSeries(t, { ...t, plannedDate: date, plannedStart: date ? start : undefined, updatedAt: now() }) : t,
           ),
         })),
       rescheduleTasks: (ids, date) =>
         set((s) => {
           const set_ = new Set(ids)
-          return { tasks: s.tasks.map((t) => (set_.has(t.id) ? { ...t, plannedDate: date, plannedStart: undefined, updatedAt: now() } : t)) }
+          return { tasks: s.tasks.map((t) => (set_.has(t.id) ? withSeries(t, { ...t, plannedDate: date, plannedStart: undefined, updatedAt: now() }) : t)) }
         }),
 
       addEvent: (input) => {

@@ -247,7 +247,10 @@
     "dueToday": "due today",
     "dueOn": "due {{date}}",
     "plannedOn": "planned {{date}}",
-    "recurrence": "Repeat"
+    "recurrence": "Repeat",
+    "moveApplies": "New date applies",
+    "moveOnce": "just this once",
+    "moveAlways": "from now on"
   },
   "today": {
     "title": "Today",

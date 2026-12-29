@@ -85,7 +85,7 @@ Implemented in `src/domain/types.ts`; the SQLite schema mirrors it one table per
 
 - **inbox_items** (id, text, created_at)
 - **projects** (id, name, notes, status, color, due_date, private, created_at, updated_at) · **project_goals** (id, project_id, position, text)
-- **tasks** (id, title, description, project_id nullable, status, priority, estimate_minutes, due_date, planned_date, planned_start, waiting_for, recurrence, order, created_at, updated_at, completed_at)
+- **tasks** (id, title, description, project_id nullable, status, priority, estimate_minutes, due_date, planned_date, planned_start, waiting_for, recurrence, recurrence_anchor, regular_dates, order, created_at, updated_at, completed_at)
 - **task_notes** (id, task_id, text, created_at)
 - **events** (id, title, date, start, end, all_day, kind, availability [busy|free|tentative|oof], location, project_id, notes (the owner's own), source, external_id)
 - **plan_blocks** (id, date, project_id nullable, size, note)
@@ -99,7 +99,7 @@ Invariants (enforced in the store today, in the server tomorrow):
 4. Completed tasks keep their dates; reviews read `completedAt` in local time.
 5. Block sizes are fractions of `settings.dayCapacityHours`. Week load = uncovered meetings + Σ per project max(block, that project's meetings); Today load = all meetings + planned task estimates.
 6. Only events with availability other than `free` block time. A workshop of five hours or more, or any all-day busy event, blocks the whole day; a shorter workshop blocks at least half a day.
-7. Completing a task with a `recurrence` creates the next occurrence (dates shifted by the recurrence, advanced until in the future); chores return to status `next`.
+7. Completing a task with a `recurrence` creates the next occurrence (dates shifted by the recurrence, advanced until in the future; without any date the next occurrence becomes `plannedDate`); chores return to status `next`. A changed date applies to this occurrence only (`regularDates` keeps the regular ones, and the next occurrence lies beyond both) unless it is to count from now on, which moves `recurrenceAnchor`; another `recurrence` resets both. The occurrence's id is derived from the completed task's id and the date, so two devices completing the same task create one record. All of it in `src/domain/taskRules.ts`.
 8. A calendar import (ICS file or Microsoft 365 sync) replaces all previously imported events of that source through one pure merge (`src/domain/eventMerge.ts`, used by the server and the store): the owner's `kind`, `projectId` and `private` overrides are carried over by external id (`id#date`), or by the calendar id alone when a meeting moved to another day and the match is unambiguous. New occurrences of a series in a project's `meetingSeries` get that project. The Outlook sync also keeps linked meetings older than its window for 12 months as project history.
 9. Project lifecycle: `active` (lists, week palette, next-action rule), `planned` (dropdowns, board, deadlines), `someday` (projects page only), `archived` (read-only, hidden). Tasks are only "workable" when their project is active or planned.
 10. Private items (`task.private`, `project.private`) are filtered by the visibility hooks in `src/store/visible.ts` when `settings.hidePrivate` is on; private events (`event.private`, from Outlook sensitivity or set by hand) are masked instead of removed, so capacity stays honest. Detail views keep full access.

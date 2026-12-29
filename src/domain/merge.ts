@@ -31,7 +31,7 @@ const GROUPS: Record<string, string[][]> = {
   tasks: [
     ['status', 'completedAt', 'statusBeforeDone', 'waitingFor'],
     ['plannedDate', 'plannedStart'],
-    ['recurrence', 'recurrenceAnchor'],
+    ['recurrence', 'recurrenceAnchor', 'regularDates'],
   ],
   events: [
     ['date', 'start', 'end', 'allDay'],

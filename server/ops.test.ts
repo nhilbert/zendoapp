@@ -141,6 +141,20 @@ describe('Ops review fixes', () => {
     expect([status('Step'), status('Chore')]).toEqual(['todo', 'next'])
   })
 
+  it('moves a recurring task once by default, and for good when asked to', () => {
+    vi.useFakeTimers({ now: new Date('2026-10-20T09:00:00'), toFake: ['Date'] })
+    const { repo, ops } = setup()
+    const make = (title: string) => (ops.taskCreate({ title, recurrence: 'weekly', plannedDate: TODAY }) as { id: string }).id
+    const next = (title: string) => tasks(repo).find((t) => t.title === title && t.status !== 'done')!.plannedDate
+    const [a, b, c] = ['a', 'b', 'c'].map(make)
+    ops.taskUpdate(a, { plannedDate: '2026-10-22' })
+    ops.taskUpdate(b, { plannedDate: '2026-10-22', repeatFromHere: true })
+    ops.taskSchedule([c], '2026-10-22')
+    for (const id of [a, b, c]) ops.taskComplete(id)
+    expect(['a', 'b', 'c'].map(next)).toEqual(['2026-10-27', '2026-10-29', '2026-10-27'])
+    vi.useRealTimers()
+  })
+
   it('demotes a hidden private next action when the agent sets a new one', () => {
     const { repo, ops } = setup()
     ops.projectCreate({ name: 'Work' })

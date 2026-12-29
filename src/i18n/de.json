@@ -247,7 +247,10 @@
     "dueToday": "heute fällig",
     "dueOn": "fällig {{date}}",
     "plannedOn": "geplant {{date}}",
-    "recurrence": "Wiederholung"
+    "recurrence": "Wiederholung",
+    "moveApplies": "Neues Datum gilt",
+    "moveOnce": "nur diesmal",
+    "moveAlways": "ab jetzt immer"
   },
   "today": {
     "title": "Heute",

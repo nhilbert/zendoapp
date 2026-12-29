@@ -40,7 +40,7 @@ import {
   visibleBlocks,
 } from '../src/domain/selectors.ts'
 import { splitCapture, withOriginal } from '../src/domain/capture.ts'
-import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
+import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSeries, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
  * Zendo operations for agents (the MCP tools): reads and writes on the server database with the
@@ -84,6 +84,8 @@ export interface TaskInput {
   waitingFor?: string | null
   recurrence?: Recurrence | null
   private?: boolean
+  /** recurring task: the dates of this change count from now on, not just this once */
+  repeatFromHere?: boolean
 }
 
 export interface ProjectInput {
@@ -394,7 +396,6 @@ export class Ops {
     set('plannedStart', input.plannedStart)
     set('waitingFor', input.waitingFor)
     set('recurrence', input.recurrence)
-    if (input.recurrence === null) delete t.recurrenceAnchor
     if (input.private !== undefined) t.private = input.private || undefined
     if (input.priority) t.priority = input.priority
     if (!t.plannedDate) delete t.plannedStart
@@ -424,7 +425,7 @@ export class Ops {
   taskUpdate(id: string, input: TaskInput) {
     const d = this.read()
     const target = this.task(d, id)
-    const changed: Task = { ...target, updatedAt: stamp() }
+    let changed: Task = { ...target, updatedAt: stamp() }
     if (input.title !== undefined) {
       if (!input.title.trim()) throw new BadRequest('title must not be empty')
       changed.title = input.title.trim()
@@ -436,6 +437,7 @@ export class Ops {
       changed.status = statusInProject([...d.tasks, ...d.hidden.tasks], target, changed.projectId)
     }
     this.applyFields(changed, input)
+    changed = withSeries(target, changed, input.repeatFromHere)
     let tasks = d.tasks.map((t) => (t.id === id ? changed : t))
     const status = input.status
     if (status && status !== changed.status) {
@@ -483,7 +485,7 @@ export class Ops {
   }
 
   /** Plan tasks for a day (optionally at a time), or take them off the plan with date null. */
-  taskSchedule(ids: string[], date: ISODate | null, start?: string) {
+  taskSchedule(ids: string[], date: ISODate | null, start?: string, repeatFromHere = false) {
     checkDate(date, 'date')
     if (start && !isHHMM(start)) throw new BadRequest('start must be HH:mm')
     const d = this.read()
@@ -496,7 +498,7 @@ export class Ops {
       else delete next.plannedDate
       if (date && start && ids.length === 1) next.plannedStart = start
       else delete next.plannedStart
-      return next
+      return withSeries(t, next, repeatFromHere)
     })
     this.write(d, { tasks })
     return tasks.filter((t) => set_.has(t.id)).map((t) => this.taskView({ ...d, tasks }, t))
