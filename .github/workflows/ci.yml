@@ -46,3 +46,28 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker build -t zendo .
+      - name: Without its setup the container refuses to start
+        run: |
+          if timeout 60 docker run --rm zendo > refused.txt 2>&1; then cat refused.txt; exit 1; fi
+          cat refused.txt
+          grep -q 'Zendo does not start' refused.txt
+      - name: With it, it answers and stops cleanly
+        run: |
+          docker run -d --name zendo -p 127.0.0.1:5174:5174 \
+            -e ZENDO_PUBLIC_URL=https://zendo.example.com \
+            -e ZENDO_OAUTH_USERS=me@example.com \
+            -e ZENDO_PROXY_SECRET="$(openssl rand -hex 32)" \
+            zendo
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:5174/api/health
+          docker stop zendo
+          test "$(docker inspect -f '{{.State.ExitCode}}' zendo)" = 0
+      - if: failure()
+        run: docker logs zendo
