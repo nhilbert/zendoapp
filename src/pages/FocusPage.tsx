@@ -109,7 +109,7 @@ export default function FocusPage() {
       <header className="mt-8 md:mt-14">
         <div className="flex items-center gap-3">
           <ProjectDot color={project.color} size={12} />
-          <h1 className="min-w-0 text-[24px] wrap-anywhere font-medium leading-tight tracking-[-0.02em] md:text-[30px]">{project.name}</h1>
+          <h1 className="min-w-0 text-[24px] hyphens-auto wrap-anywhere font-medium leading-tight tracking-[-0.02em] md:text-[30px]">{project.name}</h1>
         </div>
         {goal && <p className="mt-2 text-[15px] leading-relaxed text-ink-2 wrap-anywhere">{goal}</p>}
         <p className="tnum mt-3 text-[13px] text-ink-3">

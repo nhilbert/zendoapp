@@ -18,7 +18,7 @@ import { Journal } from '@/components/Journal'
 import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
-import { layoutLanes, layoutWithEdge } from '@/domain/lanes'
+import { layoutDay } from '@/domain/lanes'
 
 const SLOT = 30 // minutes
 const MIN_PX = 22 // minimum px per slot; the grid stretches to fill the viewport
@@ -32,7 +32,7 @@ function drawn(start: string, minutes: number) {
 }
 
 /** Side by side with whatever overlaps it. */
-const shareStyle = (left: number, width: number) => ({ left: `${left * 100}%`, width: width < 1 ? `calc(${width * 100}% - 2px)` : '100%' })
+const shareStyle = (left: number, width: number) => ({ left: `${left * 100}%`, width: width < 1 ? `calc(${width * 100}% - 3px)` : '100%' })
 
 export default function TodayPage() {
   const { t } = useTranslation()
@@ -97,19 +97,26 @@ export default function TodayPage() {
     return out
   }, [gridStart, gridEnd])
   const allDayEvents = dayEvents.filter((x) => x.allDay)
+  // a meeting shown as free makes room for the others: a narrow strip at the edge
+  const lanes = layoutDay(
+    dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) })),
+    timed.map((x) => ({ x, ...drawn(x.plannedStart!, x.estimateMinutes ?? 30) })),
+    (m) => !isBlocking(m.ev),
+  )
 
   // The timeline stretches to the available height so the day fills the screen.
   const sectionRef = useRef<HTMLElement>(null)
-  const [avail, setAvail] = useState(0)
+  const [avail, setAvail] = useState({ width: 0, height: 0 })
   useEffect(() => {
     const el = sectionRef.current
     if (!el) return
-    const ro = new ResizeObserver(([entry]) => setAvail(entry.contentRect.height))
+    const ro = new ResizeObserver(([entry]) => setAvail({ width: entry.contentRect.width, height: entry.contentRect.height }))
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
-  const px = isPhone ? PHONE_PX : Math.max(MIN_PX, Math.floor((avail - (allDayEvents.length ? 44 : 0) - 16) / Math.max(1, slots.length)))
+  const px = isPhone ? PHONE_PX : Math.max(MIN_PX, Math.floor((avail.height - (allDayEvents.length ? 44 : 0) - 16) / Math.max(1, slots.length)))
   const height = slots.length * px
+  const room = Math.max(0, avail.width - LABEL_W)
   const y = (hhmm: string) => ((hhmmToMinutes(hhmm) - gridStart) / SLOT) * px
 
   const onDragStart = (e: DragStartEvent) => setActiveId(String(e.active.id).replace('task:', ''))
@@ -179,7 +186,7 @@ export default function TodayPage() {
         </header>
         <CalendarNotice />
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_360px] md:gap-12">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-8 md:grid-cols-2 md:gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-12">
           {/* Timeline */}
           <section ref={sectionRef} className={cx('min-h-0 overflow-x-hidden pr-1 pt-2 md:block md:overflow-y-auto', phoneView === 'timeline' ? 'block' : 'hidden')}>
             {allDayEvents.length > 0 && (
@@ -209,21 +216,16 @@ export default function TodayPage() {
               })}
               {/* Slot droppables cover full width; content lanes sit on top with pointer-events on blocks only */}
               <div className="pointer-events-none absolute inset-y-0 right-0" style={{ left: LABEL_W }}>
-                <div className="absolute inset-y-0 left-0 w-[38%] pr-2">
-                  {/* a meeting shown as free makes room for the others: a narrow strip at the edge */}
-                  {layoutWithEdge(dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) })), (x) => !isBlocking(x.ev)).map(({ item: { ev, start, end }, left, width }) => (
-                    <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} px={px} left={left} width={width} />
-                  ))}
-                </div>
-                <div className="absolute inset-y-0 right-0 w-[62%] pl-2">
-                  {layoutLanes(timed.map((x) => ({ x, ...drawn(x.plannedStart!, x.estimateMinutes ?? 30) }))).map(({ item: { x, start, end }, lane, of }) => (
-                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(lane / of, 1 / of) }}>
-                      <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
-                        <TaskBlock task={x} />
-                      </Draggable>
-                    </Swipeable>
-                  ))}
-                </div>
+                {lanes.meetings.map(({ item: { ev, start, end }, left, width }) => (
+                  <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} left={left} width={width} room={width * room} />
+                ))}
+                {lanes.tasks.map(({ item: { x, start, end }, left, width }) => (
+                  <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(left, width) }}>
+                    <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
+                      <TaskBlock task={x} h={((end - start) / SLOT) * px} room={width * room} />
+                    </Draggable>
+                  </Swipeable>
+                ))}
                 {date === today && hhmmToMinutes(now) >= gridStart && hhmmToMinutes(now) <= gridEnd && (
                   <div className="absolute left-0 right-0 flex items-center" style={{ top: y(now) }}>
                     <span className="-ml-1 h-1.5 w-1.5 rounded-full bg-rose" />
@@ -346,16 +348,21 @@ function Leftovers({ tasks, today }: { tasks: Task[]; today: ISODate }) {
           return (
             <li key={task.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2">
               <Checkbox checked={false} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="shrink-0" />
-              <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
-                <ProjectDot color={project?.color ?? null} size={6} />
-                <PriorityBar task={task} inline />
-                <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
-                <span className="tnum shrink-0 text-[11px] text-ink-3">{fmtDate(task.plannedDate!, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                {(overdue || dueToday) && (
-                  <Chip tone={overdue ? 'rose' : 'amber'} className="shrink-0">
-                    {overdue ? t('task.overdue') : t('task.dueToday')}
-                  </Chip>
-                )}
+              <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-left text-[13px]">
+                {/* date and deadline take a second line before the title gets too short */}
+                <span className="flex min-w-0 flex-[1_1_5rem] items-center gap-2">
+                  <ProjectDot color={project?.color ?? null} size={6} />
+                  <PriorityBar task={task} inline />
+                  <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
+                </span>
+                <span className="flex shrink-0 items-center gap-2">
+                  <span className="tnum shrink-0 text-[11px] text-ink-3">{fmtDate(task.plannedDate!, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                  {(overdue || dueToday) && (
+                    <Chip tone={overdue ? 'rose' : 'amber'} className="shrink-0">
+                      {overdue ? t('task.overdue') : t('task.dueToday')}
+                    </Chip>
+                  )}
+                </span>
               </button>
               <IconButton label={t('today.toToday')} onClick={() => rescheduleTasks([task.id], today)}>
                 <Plus size={14} />
@@ -439,19 +446,42 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
   )
 }
 
-function EventBlock({ event, top, h, px, left, width }: { event: VisibleEvent; top: number; h: number; px: number; left: number; width: number }) {
+/**
+ * How a block uses the room it has (px): the narrower, the more goes to the title. Small type and no time from
+ * where a word hardly fits (the hours stand at the left of the timeline), and as many lines as the height holds.
+ */
+function titleRoom(h: number, room: number) {
+  const narrow = room < 110
+  const line = narrow ? 13 : 15.6
+  const inside = h - (narrow ? 4 : 8)
+  const showTime = !narrow && inside >= line + 16
+  return { narrow, showTime, lines: Math.max(1, Math.floor((inside - (showTime ? 16 : 0)) / line)) }
+}
+
+function BlockTitle({ text, lines, narrow, className }: { text: string; lines: number; narrow: boolean; className?: string | false }) {
+  return (
+    <span
+      data-title
+      className={cx('min-w-0 hyphens-auto', narrow ? 'text-[11px] leading-[13px] tracking-[-0.01em]' : 'text-[12.5px] leading-[15.6px]', lines > 1 || narrow ? 'wrap-anywhere' : 'truncate', className)}
+      style={lines > 1 ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden' } : narrow ? { height: 13, overflow: 'hidden' } : undefined}
+    >
+      {text}
+    </span>
+  )
+}
+
+/** `room`: about how wide it is on the screen, in px. */
+function EventBlock({ event, top, h, left, width, room }: { event: VisibleEvent; top: number; h: number; left: number; width: number; room: number }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
   const openEvent = useUi((s) => s.openEvent)
   const project = event.projectId && !event.masked ? projectMap.get(event.projectId) : null
-  const canJoin = !event.masked && !!joinUrlOf(event)
-  const shared = width < 1
-  // the strip at the edge has no room for more than the title
-  const strip = !isBlocking(event) && width < 0.3
-  const showTime = h >= px * 1.5
-  // as many title lines as the block holds (padding 8px, title line 15.6px, time row 16px); one line truncates
-  const titleLines = Math.max(1, Math.floor((h - 2 - 8 - (showTime ? 16 : 0)) / 15.6))
+  const { narrow, showTime, lines } = titleRoom(h - 2, room)
+  // Icons, the "free" tag and the join button need room beside the title; the event dialog has what is left out.
+  const extras = room >= 180
+  // A meeting that has its column to itself keeps joining within reach, as an icon where it is narrow.
+  const canJoin = (extras || (width > 0.35 && room >= 100)) && !event.masked && !!joinUrlOf(event)
   return (
     <div
       style={{ top, height: h - 2, ...shareStyle(left, width), ...projectVars(project?.color ?? null) }}
@@ -461,22 +491,18 @@ function EventBlock({ event, top, h, px, left, width }: { event: VisibleEvent; t
         project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && !strip && (shared ? 'md:pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
-        <div className={cx('flex gap-1 overflow-hidden text-[12.5px] leading-tight text-ink', titleLines > 1 ? 'items-start' : 'items-center')}>
-          {/* on phones the Join icon already says "online": its room goes to the title */}
-          {strip ? null : event.kind === 'online' ? (
-            <Video size={11} className={cx('shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]', canJoin && 'hidden md:block')} />
-          ) : (
-            <MapPin size={11} className={cx('shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]')} />
-          )}
-          <span
-            className={cx(titleLines > 1 ? 'min-w-0 break-words' : 'truncate', event.masked && 'italic text-ink-3')}
-            style={titleLines > 1 ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: titleLines, overflow: 'hidden' } : undefined}
-          >
-            {event.title}
-          </span>
-          {event.private && <Lock size={10} className={cx('ml-1 shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]')} />}
-          {!isBlocking(event) && !strip && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full text-left', narrow ? 'px-1 py-0.5' : 'px-2 py-1', canJoin && (extras ? 'pr-8 md:pr-[90px]' : 'pr-8'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
+        <div className={cx('flex gap-1 overflow-hidden text-ink', lines > 1 ? 'items-start' : 'items-center')}>
+          {extras &&
+            (event.kind === 'online' ? (
+              // on phones the Join icon already says "online": its room goes to the title
+              <Video size={11} className={cx('shrink-0 text-ink-3', lines > 1 && 'mt-[2px]', canJoin && 'hidden md:block')} />
+            ) : (
+              <MapPin size={11} className={cx('shrink-0 text-ink-3', lines > 1 && 'mt-[2px]')} />
+            ))}
+          <BlockTitle text={event.title} lines={lines} narrow={narrow} className={event.masked && 'italic text-ink-3'} />
+          {extras && event.private && <Lock size={10} className={cx('ml-1 shrink-0 text-ink-3', lines > 1 && 'mt-[2px]')} />}
+          {extras && !isBlocking(event) && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
         </div>
         {showTime && (
           <div className="tnum mt-0.5 truncate text-[11px] leading-tight text-ink-3">
@@ -484,32 +510,36 @@ function EventBlock({ event, top, h, px, left, width }: { event: VisibleEvent; t
           </div>
         )}
       </button>
-      {/* vertically centred like the block's text; in a phone's narrow lane the title needs the room, the event dialog has the link */}
-      {!strip && <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', shared && 'max-md:hidden! md:w-6! md:px-0! [&_span]:hidden!')} />}
+      {/* vertically centred like the block's text */}
+      {canJoin && <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', !extras && 'md:h-6! md:w-6! md:px-0! [&_span]:hidden!')} />}
     </div>
   )
 }
 
-function TaskBlock({ task }: { task: Task }) {
+function TaskBlock({ task, h, room }: { task: Task; h: number; room: number }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
   const completeTask = useStore((s) => s.completeTask)
   const project = task.projectId ? projectMap.get(task.projectId) : null
   const end = addMinutes(task.plannedStart!, task.estimateMinutes ?? 30)
+  // the box to tick off takes its share of a narrow block; below that the title goes first and the drawer has the box
+  const boxed = room >= 72
+  const { narrow, showTime, lines } = titleRoom(h, boxed ? room - 26 : room)
   return (
     <div
       style={projectVars(project?.color ?? null)}
-      className={cx('flex h-full items-start gap-2 overflow-hidden rounded-md border-l-2 px-2 py-1', task.status === 'done' ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
+      title={task.title}
+      className={cx('flex h-full items-start overflow-hidden rounded-md border-l-2', narrow ? 'gap-1 px-1 py-0.5' : 'gap-2 px-2 py-1', task.status === 'done' ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
     >
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[2px] scale-90" />
+      {boxed && <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className={narrow ? 'scale-[0.8]' : 'mt-[2px] scale-90'} />}
       <div className="min-w-0">
-        <div className="flex items-center gap-1.5 text-[12.5px] leading-tight">
-          <PriorityBar task={task} inline />
-          <span className={cx('truncate', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</span>
+        <div className={cx('flex gap-1.5', lines > 1 ? 'items-start' : 'items-center')}>
+          {!narrow && <PriorityBar task={task} inline className={lines > 1 && 'mt-[6px]'} />}
+          <BlockTitle text={task.title} lines={lines} narrow={narrow} className={cx(task.status === 'done' && 'strike', priorityTone(task))} />
         </div>
-        {(task.estimateMinutes ?? 30) >= 45 && (
-          <div className="tnum mt-0.5 flex items-center gap-1.5 text-[11px] text-ink-3">
+        {showTime && (
+          <div className="tnum mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight text-ink-3">
             <span className="whitespace-nowrap">
               {fmtTime(task.plannedStart!, locale)}–{fmtTime(end, locale)}
             </span>
