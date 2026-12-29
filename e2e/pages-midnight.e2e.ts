@@ -5,6 +5,8 @@ import { event, expect, project, task, test } from './fixtures.ts'
 const SUNDAY = '2026-11-15'
 const MONDAY = '2026-11-16'
 const lateSunday = (page: Page) => page.clock.install({ time: new Date(`${SUNDAY}T23:58:30+01:00`) })
+/** The clock jumps: a request under way would run into its time limit, so the note is stored first. */
+const stored = (zendo: { state: () => Promise<{ reviews: { notes: string }[] }> }, notes: string) => expect.poll(async () => (await zendo.state()).reviews.map((r) => r.notes)).toEqual([notes])
 const pastMidnight = (page: Page) => page.clock.runFor(3 * 60_000)
 
 test('Today left open over midnight becomes the new day', async ({ page, zendo }) => {
@@ -14,6 +16,7 @@ test('Today left open over midnight becomes the new day', async ({ page, zendo }
   await expect(page.getByText('Sonntag, 15. November')).toBeVisible()
   await page.getByLabel('Notizen').fill('Sonntagsnotiz')
   await page.getByLabel('Notizen').blur()
+  await stored(zendo, 'Sonntagsnotiz')
   await pastMidnight(page)
   await expect(page.getByText('Montag, 16. November')).toBeVisible()
   await expect(page.getByText('Montagsaufgabe')).toBeVisible()
@@ -59,6 +62,7 @@ test('a note being written over midnight stays with its day until the field is l
   await page.goto(`${zendo.url}/today`)
   await page.getByLabel('Notizen').focus()
   await page.keyboard.type('Heute war')
+  await stored(zendo, 'Heute war')
   await pastMidnight(page)
   await expect(page.getByText('Montag, 16. November')).toBeVisible()
   await page.keyboard.type(' schön, nichts fehlt')

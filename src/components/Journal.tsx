@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ISODate, Review } from '@/domain/types'
 import { fmtDate, startOfWeekISO } from '@/domain/dates'
-import { mergeTyped } from '@/domain/snapshot'
+import { mergeTyped } from '@/domain/notes'
 import { useStore } from '@/store/useStore'
 import { useLocale } from './TaskBits'
 import { SectionLabel, Textarea } from './ui'
@@ -95,12 +95,13 @@ function JournalField({ kind, date, label, placeholder, className, autoFocus, on
     base.current = latest.current
     saveReview(kind, date, latest.current)
   }
-  useEffect(() => takeIn(stored), [stored]) // eslint-disable-line react-hooks/exhaustive-deps
   // The browser puts the caret at the end when the text is replaced.
   useLayoutEffect(() => {
     if (caret.current !== null) field.current?.setSelectionRange(caret.current, caret.current)
     caret.current = null
   }, [value])
+  // Before the next key: one typed while the field still shows the old text would write that text back.
+  useLayoutEffect(() => takeIn(stored), [stored]) // eslint-disable-line react-hooks/exhaustive-deps
   // Saved shortly after typing stops, now and then while it goes on, and when the day, the page or the tab is left.
   useEffect(() => {
     if (latest.current === base.current) return

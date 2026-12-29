@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STORE_VERSION } from './migrations.ts'
 import { buildSampleData } from './sample.ts'
-import { type Lists, compareSides, joinNotes, lastChangeOf, mergeTyped, readSnapshot, reconcile, reviewId, sameContent, sharesHistory } from './snapshot.ts'
+import { type Lists, compareSides, joinNotes, lastChangeOf, readSnapshot, reconcile, reviewId, sameContent, sharesHistory } from './snapshot.ts'
 
 const empty = (over: Partial<Lists> = {}): Lists => ({ inbox: [], projects: [], tasks: [], events: [], blocks: [], reviews: [], ...over })
 
@@ -32,20 +32,6 @@ describe('reconcile', () => {
     ])
     expect(r.joinedReviews).toBe(1)
     expect(reconcile(r.data).data.reviews).toEqual(r.data.reviews)
-  })
-  it('mergeTyped keeps what both sides added to a note, once', () => {
-    expect(mergeTyped('alt', 'alt x', 'alt\n+ Handy')).toBe('alt x\n\n+ Handy')
-    expect(mergeTyped('alt', 'alt x', 'neu')).toBe('neu\n\nx')
-    expect(mergeTyped('', 'hier', 'dort')).toBe('hier\n\ndort')
-    // short additions that happen to occur in the other text are not lost
-    expect(mergeTyped('alt', 'alt jagen', 'alt ja')).toBe('alt jagen')
-    expect(mergeTyped('alt', 'alt morgen jagen', 'alt ja')).toBe('alt morgen jagen\n\nja')
-    // changed on one side only, or the same on both
-    expect(mergeTyped('alt', 'alt', 'neu')).toBe('neu')
-    expect(mergeTyped('alt', 'neu', 'alt')).toBe('neu')
-    expect(mergeTyped('alt', 'neu', 'neu')).toBe('neu')
-    // a word that goes on is no addition of its own
-    expect(mergeTyped('alt', 'alt x', 'alternativ')).toBe('alternativ\n\nx')
   })
   it('joinNotes repeats nothing', () => {
     expect(joinNotes('a', 'a b')).toBe('a b')
