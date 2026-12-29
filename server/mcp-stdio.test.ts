@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { closeDb, openDb } from './db.ts'
+import { closeDb, openDb, setMeta } from './db.ts'
 import { Repo } from './repo.ts'
 
 /** A copy of the program with its own .env and data, started from somewhere else – as Claude Desktop does. */
@@ -71,6 +71,24 @@ describe('MCP over stdio, started from another folder', () => {
     seed(path.join(elsewhere, 'mine'), [['Hier']])
     seed(path.join(program, 'data'), [['Dort']])
     expect((await run({ ZENDO_DATA_DIR: 'mine' })).projects).toContain('Hier')
+  }, 20_000)
+
+  it('writes nothing more once a newer version has updated the database', async () => {
+    seed(path.join(program, 'data'), [['Metro']])
+    const transport = new StdioClientTransport({ command: process.execPath, args: ['--no-warnings', path.join(program, 'server', 'mcp-stdio.ts')], cwd: elsewhere, env: { PATH: process.env.PATH! }, stderr: 'ignore' })
+    const client = new Client({ name: 'test', version: '1' })
+    await client.connect(transport)
+    const add = () => client.callTool({ name: 'inbox_add', arguments: { items: ['note'] } })
+    expect((await add()).isError).toBeFalsy()
+    const db = openDb(path.join(program, 'data', 'zendo.db'))
+    setMeta(db, 'data_version', '99')
+    const refused = await add()
+    expect(refused.isError).toBe(true)
+    expect(JSON.stringify(refused.content)).toContain('restart')
+    expect((await client.callTool({ name: 'inbox_list', arguments: {} })).isError).toBeFalsy()
+    expect(db.prepare('SELECT count(*) AS n FROM inbox_items').get()).toEqual({ n: 1 })
+    await client.close()
+    closeDb(db)
   }, 20_000)
 
   it('creates no database: it stops and says where it looked', async () => {

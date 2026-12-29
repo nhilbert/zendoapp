@@ -62,12 +62,22 @@ function run(fn: () => unknown) {
   }
 }
 
-export function createMcpServer(repo: Repo, options: OpsOptions = {}): McpServer {
+export interface McpOptions extends OpsOptions {
+  /** Called before each tool that writes; throws BadRequest when nothing may be written now. */
+  beforeWrite?: () => void
+}
+
+export function createMcpServer(repo: Repo, options: McpOptions = {}): McpServer {
   const ops = new Ops(repo, options)
   const server = new McpServer({ name: 'zendo', version: '0.1.0' }, { instructions: INSTRUCTIONS })
   /** `destructive`: may delete or overwrite what the user wrote, so clients should ask first; `write` only adds or reversibly changes. */
   const tool = (name: string, description: string, inputSchema: z.ZodRawShape, fn: (a: Input) => unknown, kind: 'read' | 'write' | 'destructive' = 'write') =>
-    server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: kind === 'read', destructiveHint: kind === 'destructive' } }, (a: Input) => run(() => fn(a)))
+    server.registerTool(name, { description, inputSchema, annotations: { readOnlyHint: kind === 'read', destructiveHint: kind === 'destructive' } }, (a: Input) =>
+      run(() => {
+        if (kind !== 'read') options.beforeWrite?.()
+        return fn(a)
+      }),
+    )
 
   // ---------- inbox ----------
   tool('inbox_list', 'List the unprocessed inbox items, oldest first.', {}, () => ops.inboxList(), 'read')
