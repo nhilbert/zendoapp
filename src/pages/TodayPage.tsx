@@ -18,7 +18,7 @@ import { Journal } from '@/components/Journal'
 import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
-import { layoutLanes } from '@/domain/lanes'
+import { layoutLanes, layoutWithEdge } from '@/domain/lanes'
 
 const SLOT = 30 // minutes
 const MIN_PX = 22 // minimum px per slot; the grid stretches to fill the viewport
@@ -32,7 +32,7 @@ function drawn(start: string, minutes: number) {
 }
 
 /** Side by side with whatever overlaps it. */
-const laneStyle = (lane: number, of: number) => ({ left: `${(lane / of) * 100}%`, width: of > 1 ? `calc(${100 / of}% - 2px)` : '100%' })
+const shareStyle = (left: number, width: number) => ({ left: `${left * 100}%`, width: width < 1 ? `calc(${width * 100}% - 2px)` : '100%' })
 
 export default function TodayPage() {
   const { t } = useTranslation()
@@ -210,13 +210,14 @@ export default function TodayPage() {
               {/* Slot droppables cover full width; content lanes sit on top with pointer-events on blocks only */}
               <div className="pointer-events-none absolute inset-y-0 right-0" style={{ left: LABEL_W }}>
                 <div className="absolute inset-y-0 left-0 w-[38%] pr-2">
-                  {layoutLanes(dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) }))).map(({ item: { ev, start, end }, lane, of }) => (
-                    <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} px={px} lane={lane} of={of} />
+                  {/* a meeting shown as free makes room for the others: a narrow strip at the edge */}
+                  {layoutWithEdge(dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) })), (x) => !isBlocking(x.ev)).map(({ item: { ev, start, end }, left, width }) => (
+                    <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} px={px} left={left} width={width} />
                   ))}
                 </div>
                 <div className="absolute inset-y-0 right-0 w-[62%] pl-2">
                   {layoutLanes(timed.map((x) => ({ x, ...drawn(x.plannedStart!, x.estimateMinutes ?? 30) }))).map(({ item: { x, start, end }, lane, of }) => (
-                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...laneStyle(lane, of) }}>
+                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(lane / of, 1 / of) }}>
                       <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
                         <TaskBlock task={x} />
                       </Draggable>
@@ -438,29 +439,32 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
   )
 }
 
-function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top: number; h: number; px: number; lane: number; of: number }) {
+function EventBlock({ event, top, h, px, left, width }: { event: VisibleEvent; top: number; h: number; px: number; left: number; width: number }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
   const openEvent = useUi((s) => s.openEvent)
   const project = event.projectId && !event.masked ? projectMap.get(event.projectId) : null
   const canJoin = !event.masked && !!joinUrlOf(event)
+  const shared = width < 1
+  // the strip at the edge has no room for more than the title
+  const strip = !isBlocking(event) && width < 0.3
   const showTime = h >= px * 1.5
   // as many title lines as the block holds (padding 8px, title line 15.6px, time row 16px); one line truncates
   const titleLines = Math.max(1, Math.floor((h - 2 - 8 - (showTime ? 16 : 0)) / 15.6))
   return (
     <div
-      style={{ top, height: h - 2, ...laneStyle(lane, of), ...projectVars(project?.color ?? null) }}
+      style={{ top, height: h - 2, ...shareStyle(left, width), ...projectVars(project?.color ?? null) }}
       className={cx(
         'pointer-events-auto absolute overflow-hidden rounded-md border-l-2',
         isBlocking(event) ? 'bg-surface-2' : 'quiet border-dashed bg-transparent',
         project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && (of > 1 ? 'md:pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && !strip && (shared ? 'md:pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
         <div className={cx('flex gap-1 overflow-hidden text-[12.5px] leading-tight text-ink', titleLines > 1 ? 'items-start' : 'items-center')}>
           {/* on phones the Join icon already says "online": its room goes to the title */}
-          {event.kind === 'online' ? (
+          {strip ? null : event.kind === 'online' ? (
             <Video size={11} className={cx('shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]', canJoin && 'hidden md:block')} />
           ) : (
             <MapPin size={11} className={cx('shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]')} />
@@ -472,7 +476,7 @@ function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top:
             {event.title}
           </span>
           {event.private && <Lock size={10} className={cx('ml-1 shrink-0 text-ink-3', titleLines > 1 && 'mt-[2px]')} />}
-          {!isBlocking(event) && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
+          {!isBlocking(event) && !strip && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
         </div>
         {showTime && (
           <div className="tnum mt-0.5 truncate text-[11px] leading-tight text-ink-3">
@@ -481,7 +485,7 @@ function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top:
         )}
       </button>
       {/* vertically centred like the block's text; in a phone's narrow lane the title needs the room, the event dialog has the link */}
-      <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', of > 1 && 'max-md:hidden! md:w-6! md:px-0! [&_span]:hidden!')} />
+      {!strip && <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', shared && 'max-md:hidden! md:w-6! md:px-0! [&_span]:hidden!')} />}
     </div>
   )
 }

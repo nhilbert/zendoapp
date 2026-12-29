@@ -20,6 +20,19 @@ test('overlapping meetings and timed tasks lie side by side and can all be opene
   }
 })
 
+test('a meeting shown as free makes room for the others at the edge', async ({ page, zendo }) => {
+  await zendo.change({ events: [event('Erinnerung', today(), '09:00', '12:00', { availability: 'free' }), event('Beratung', today(), '10:00', '11:00'), event('Feiertag', today(), '14:00', '15:00', { availability: 'free' })] })
+  await page.goto(`${zendo.url}/today`)
+  const timeline = page.locator('section').first()
+  const box = async (name: string) => (await timeline.locator('.absolute.rounded-md').filter({ hasText: name }).first().boundingBox())!
+  const [free, busy, alone] = [await box('Erinnerung'), await box('Beratung'), await box('Feiertag')]
+  expect(busy.x + busy.width).toBeLessThanOrEqual(free.x)
+  expect(busy.width).toBeGreaterThan(free.width * 3)
+  expect(alone.width).toBeGreaterThan(busy.width)
+  await timeline.getByRole('button', { name: 'Erinnerung' }).click()
+  await expect(page.getByRole('heading', { name: 'Erinnerung' })).toBeVisible()
+})
+
 test('free time on today is what is left from now, and too much shows as too much', async ({ page, zendo }) => {
   const day = '2026-11-17' // a Tuesday
   await zendo.change({
