@@ -179,6 +179,7 @@ function ProjectRow({ project, tasks, events, muted, describedBy }: { project: P
   const rel = useRelDay()
   const locale = useLocale()
   const next = nextActionOf(tasks, project.id)
+  const hiddenNext = useStore((s) => !next && !!nextActionOf(s.tasks, project.id))
   const meeting = upcomingMeetings(events, project.id, todayISO(), nowHHMM())[0]
   const open = openTasksOfProject(tasks, project.id).length
   return (
@@ -196,6 +197,8 @@ function ProjectRow({ project, tasks, events, muted, describedBy }: { project: P
                 <span className="text-accent">→</span>
                 <span className="truncate text-ink-2">{next.title}</span>
               </>
+            ) : hiddenNext ? (
+              <span className="truncate text-ink-3">{t('privacy.hiddenNext')}</span>
             ) : project.status === 'active' ? (
               <span className="text-amber">{t('projects.needsNext')}</span>
             ) : null}

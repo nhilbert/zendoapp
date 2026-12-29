@@ -34,6 +34,7 @@ const id = z.string().check(z.minLength(1))
 const day = z.string().check(z.refine(isDay))
 const time = z.string().check(z.regex(/^([01]\d|2[0-3]):[0-5]\d$/))
 const stamp = z.string().check(z.refine((s) => !Number.isNaN(Date.parse(s))))
+const dayOrNone = z.optional(z.string().check(z.refine((s) => s === '' || isDay(s))))
 const text = z.optional(z.string())
 const flag = z.optional(z.boolean())
 const withId = z.looseObject({ id })
@@ -70,6 +71,7 @@ const RECORDS = {
     waitingFor: text,
     recurrence: z.optional(recurrence),
     recurrenceAnchor: z.optional(day),
+    regularDates: z.optional(z.looseObject({ dueDate: dayOrNone, plannedDate: dayOrNone, plannedStart: text })),
     spawnedFrom: text,
     statusBeforeDone: z.optional(taskStatus),
     private: flag,
@@ -88,10 +90,12 @@ const RECORDS = {
     allDay: flag,
     kind: z._default(z.enum(['online', 'workshop', 'in_person', 'coaching', 'other']), 'other'),
     availability: z.optional(z.enum(['busy', 'free', 'tentative', 'oof'])),
+    ownAvailability: flag,
     private: flag,
     location: text,
     joinUrl: text,
     projectId: z.optional(z.nullable(id)),
+    notes: text,
     source: z._default(z.enum(['manual', 'ics', 'm365']), 'manual'),
     externalId: text,
     seriesId: text,

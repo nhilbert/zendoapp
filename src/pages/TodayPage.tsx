@@ -5,32 +5,48 @@ import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from 
 import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Target, Video, X } from 'lucide-react'
 import { BLOCK_SIZE_LABEL, type ISODate, type PlanBlock, type Task } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
-import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, nowHHMM, todayISO } from '@/domain/dates'
-import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
+import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, todayISO } from '@/domain/dates'
+import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, dayLoad, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, Swipeable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, Textarea, cx, useIsPhone, useLocalState } from '@/components/ui'
+import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { Journal } from '@/components/Journal'
+import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
+import { layoutLanes } from '@/domain/lanes'
 
 const SLOT = 30 // minutes
 const MIN_PX = 22 // minimum px per slot; the grid stretches to fill the viewport
 const PHONE_PX = 30 // fixed slot height on phones (comfortable touch targets, page scrolls)
 const LABEL_W = 52
 
+/** The stretch an item covers on the timeline: never less than a slot, so a short one keeps its title. */
+function drawn(start: string, minutes: number) {
+  const from = hhmmToMinutes(start)
+  return { start: from, end: from + Math.max(SLOT, minutes) }
+}
+
+/** Side by side with whatever overlaps it. */
+const laneStyle = (lane: number, of: number) => ({ left: `${(lane / of) * 100}%`, width: of > 1 ? `calc(${100 / of}% - 2px)` : '100%' })
+
 export default function TodayPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
-  const today = todayISO()
+  const { today, now } = useNow()
   // a mangled ?date= falls back to today instead of breaking the page
   const asked = params.get('date')
   const date = asked && isISODate(asked) ? asked : today
   const setDate = (d: ISODate) => setParams(d === today ? {} : { date: d })
+  // "Today" is the page without a date, so that it follows to the new day; a link naming today means the same.
+  useEffect(() => {
+    if (asked === today) setParams({}, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tasks = useVisibleTasks()
   const allTasks = useStore((s) => s.tasks)
@@ -38,10 +54,8 @@ export default function TodayPage() {
   const events = useVisibleEvents()
   const blocks = useVisibleBlocks()
   const settings = safeTimes(useStore((s) => s.settings))
-  const reviews = useStore((s) => s.reviews)
   const scheduleTask = useStore((s) => s.scheduleTask)
   const rescheduleTasks = useStore((s) => s.rescheduleTasks)
-  const saveReview = useStore((s) => s.saveReview)
   // Folded per device, so the plan isn't followed by work that isn't meant for today.
   const [candidatesFolded, setCandidatesFolded] = useLocalState('zendo.today.candidatesFolded', '')
   const openTask = useUi((s) => s.openTask)
@@ -59,12 +73,9 @@ export default function TodayPage() {
   const cap = dayCapacity(date, settings, events, blocks, tasks)
   // Rollover: on today, unfinished tasks from earlier days are offered once (and not repeated among the candidates).
   const leftovers = date === today ? leftoverTasks(tasks, today) : []
-  const cands = candidatesForDay(date, tasks, blocks, projects, new Set(leftovers.map((x) => x.id)))
+  const cands = candidatesForDay(date, tasks, blocks, projects, new Set(leftovers.map((x) => x.id)), allTasks)
   // All tasks count here: a hidden private next action is still the project's next action.
   const missingNext = projectsWithoutNextAction(projects, allTasks)
-  const dayReview = reviews.find((r) => r.kind === 'daily' && r.date === date)
-  const [notes, setNotes] = useState(dayReview?.notes ?? '')
-  useEffect(() => setNotes(dayReview?.notes ?? ''), [date, dayReview?.notes])
 
   // Timeline range: working hours, widened to include everything scheduled.
   const { gridStart, gridEnd } = useMemo(() => {
@@ -118,15 +129,8 @@ export default function TodayPage() {
   const activeTask = activeId ? tasks.find((x) => x.id === activeId) : undefined
 
   const title = fmtDate(date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
-  const saveNotes = () => {
-    if (notes !== (dayReview?.notes ?? '')) saveReview('daily', date, notes)
-  }
 
-  const capacityLine = t('today.capacity', {
-    meetings: fmtHours(cap.meetingMinutes, locale),
-    planned: fmtHours(cap.plannedTaskMinutes, locale),
-    free: fmtHours(Math.max(0, cap.workMinutes - cap.meetingMinutes - cap.plannedTaskMinutes), locale),
-  })
+  const load = dayLoad(date, { today, now }, settings, events, tasks)
 
   return (
     // The context spans the header too: › is a drop target (next day).
@@ -139,7 +143,10 @@ export default function TodayPage() {
             <h1 className="text-[22px] font-medium leading-tight tracking-[-0.02em] md:text-[26px]">{date === today ? t('today.title') : title}</h1>
             {date === today && <span className="text-[14px] text-ink-3">{title}</span>}
           </div>
-          <p className="tnum col-span-2 mt-1 whitespace-nowrap text-[13px] text-ink-2 md:col-span-1 md:col-start-1 md:row-start-2">{capacityLine}</p>
+          <p className="tnum col-span-2 mt-1 whitespace-nowrap text-[13px] text-ink-2 md:col-span-1 md:col-start-1 md:row-start-2" title={date === today ? t('today.loadTitle') : undefined}>
+            {t('today.load', { meetings: fmtHours(load.meetings, locale), planned: fmtHours(load.planned, locale) })} ·{' '}
+            {load.over > 0 ? <span className="text-amber">{t('today.over', { hours: fmtHours(load.over, locale) })}</span> : t('today.free', { hours: fmtHours(load.free, locale) })}
+          </p>
           <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 md:row-span-2 md:self-end">
             <div className="flex items-center gap-1">
               {date !== today && (
@@ -203,23 +210,21 @@ export default function TodayPage() {
               {/* Slot droppables cover full width; content lanes sit on top with pointer-events on blocks only */}
               <div className="pointer-events-none absolute inset-y-0 right-0" style={{ left: LABEL_W }}>
                 <div className="absolute inset-y-0 left-0 w-[38%] pr-2">
-                  {dayEvents
-                    .filter((x) => !x.allDay)
-                    .map((ev) => (
-                      <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={Math.max(px, (durationMinutes(ev.start, ev.end) / SLOT) * px)} px={px} />
-                    ))}
+                  {layoutLanes(dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) }))).map(({ item: { ev, start, end }, lane, of }) => (
+                    <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} px={px} lane={lane} of={of} />
+                  ))}
                 </div>
-                <div className="absolute inset-y-0 right-0 w-[62%] pl-1">
-                  {timed.map((x) => (
-                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute left-1 right-0 rounded-md" style={{ top: y(x.plannedStart!), height: Math.max(px, ((x.estimateMinutes ?? 30) / SLOT) * px) }}>
+                <div className="absolute inset-y-0 right-0 w-[62%] pl-2">
+                  {layoutLanes(timed.map((x) => ({ x, ...drawn(x.plannedStart!, x.estimateMinutes ?? 30) }))).map(({ item: { x, start, end }, lane, of }) => (
+                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...laneStyle(lane, of) }}>
                       <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
                         <TaskBlock task={x} />
                       </Draggable>
                     </Swipeable>
                   ))}
                 </div>
-                {date === today && hhmmToMinutes(nowHHMM()) >= gridStart && hhmmToMinutes(nowHHMM()) <= gridEnd && (
-                  <div className="absolute left-0 right-0 flex items-center" style={{ top: y(nowHHMM()) }}>
+                {date === today && hhmmToMinutes(now) >= gridStart && hhmmToMinutes(now) <= gridEnd && (
+                  <div className="absolute left-0 right-0 flex items-center" style={{ top: y(now) }}>
                     <span className="-ml-1 h-1.5 w-1.5 rounded-full bg-rose" />
                     <span className="h-px flex-1 bg-rose/60" />
                   </div>
@@ -309,10 +314,7 @@ export default function TodayPage() {
               </div>
             )}
 
-            <div>
-              <SectionLabel>{t('today.notes')}</SectionLabel>
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={saveNotes} placeholder={t('today.notesPlaceholder')} className="min-h-[96px]" />
-            </div>
+            <Journal kind="daily" date={date} label={t('today.notes')} placeholder={t('today.notesPlaceholder')} className="min-h-[96px]" />
           </aside>
         </div>
         <DragOverlay dropAnimation={null}>{activeTask ? <PlanRow task={activeTask} overlay /> : null}</DragOverlay>
@@ -436,7 +438,7 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
   )
 }
 
-function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h: number; px: number }) {
+function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top: number; h: number; px: number; lane: number; of: number }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
@@ -448,14 +450,14 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
   const titleLines = Math.max(1, Math.floor((h - 2 - 8 - (showTime ? 16 : 0)) / 15.6))
   return (
     <div
-      style={{ top, height: h - 2, ...projectVars(project?.color ?? null) }}
+      style={{ top, height: h - 2, ...laneStyle(lane, of), ...projectVars(project?.color ?? null) }}
       className={cx(
-        'pointer-events-auto absolute left-0 right-0 overflow-hidden rounded-md border-l-2',
+        'pointer-events-auto absolute overflow-hidden rounded-md border-l-2',
         isBlocking(event) ? 'bg-surface-2' : 'quiet border-dashed bg-transparent',
         project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && 'pr-8 md:pr-[72px]')}>
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && (of > 1 ? 'md:pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
         <div className={cx('flex gap-1 overflow-hidden text-[12.5px] leading-tight text-ink', titleLines > 1 ? 'items-start' : 'items-center')}>
           {/* on phones the Join icon already says "online": its room goes to the title */}
           {event.kind === 'online' ? (
@@ -473,13 +475,13 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
           {!isBlocking(event) && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
         </div>
         {showTime && (
-          <div className="tnum mt-0.5 text-[11px] leading-tight text-ink-3">
+          <div className="tnum mt-0.5 truncate text-[11px] leading-tight text-ink-3">
             {fmtTime(event.start, locale)}–{fmtTime(event.end, locale)}
           </div>
         )}
       </button>
-      {/* vertically centred like the block's text */}
-      <JoinLink event={event} iconOnPhone className="absolute right-1 top-1/2 -translate-y-1/2" />
+      {/* vertically centred like the block's text; in a phone's narrow lane the title needs the room, the event dialog has the link */}
+      <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', of > 1 && 'max-md:hidden! md:w-6! md:px-0! [&_span]:hidden!')} />
     </div>
   )
 }
@@ -542,7 +544,8 @@ function QuickAdd({ date, isToday }: { date: ISODate; isToday: boolean }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (value.trim()) addTask({ title: value, projectId: null, status: 'next', plannedDate: date })
+        // the day it is now, not the one it was when the field was drawn
+        if (value.trim()) addTask({ title: value, projectId: null, status: 'next', plannedDate: isToday ? todayISO() : date })
         setValue('')
       }}
       className="flex items-center gap-3 px-2"

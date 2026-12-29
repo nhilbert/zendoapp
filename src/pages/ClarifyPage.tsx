@@ -5,6 +5,7 @@ import { ArrowLeft, Sparkles, Trash2 } from 'lucide-react'
 import type { EventKind, InboxItem, Priority, Recurrence } from '@/domain/types'
 import { EVENT_KINDS, RECURRENCES } from '@/domain/types'
 import { todayISO } from '@/domain/dates'
+import { splitCapture, withOriginal } from '@/domain/capture'
 import { isValidEventTimes } from '@/components/EventDialog'
 import { nextActionOf } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
@@ -21,6 +22,7 @@ import { NoAiKey, suggestClarification, type ClarifySuggestion } from '@/ai'
  * With "automatic proposal" on (Settings), the AI is asked in the background for the current and the next
  * item; its kind is marked on step 1 and Enter opens it. A proposal only prefills a form when one is opened,
  * so an answer that arrives late never overrides a choice already made.
+ * The inbox item is gone after saving, so its whole text ends up in the title or the note (domain/capture.ts).
  */
 type Kind = 'task' | 'project' | 'meeting' | 'someday' | 'didIt' | 'trash'
 const TILES: Kind[] = ['task', 'project', 'meeting', 'someday', 'didIt']
@@ -62,6 +64,8 @@ export default function ClarifyPage() {
   const [recurrence, setRecurrence] = useState<Recurrence | ''>('')
   const [makeNext, setMakeNext] = useState(false)
   const [note, setNote] = useState('')
+  // The note field shows once there is a note, and then stays: emptying it must not take it away mid-edit.
+  const [noteShown, setNoteShown] = useState(false)
   const [more, setMore] = useState(false)
   const [isPrivate, setIsPrivate] = useState(false)
   const [evDate, setEvDate] = useState(todayISO())
@@ -87,14 +91,14 @@ export default function ClarifyPage() {
   const proposal = item ? proposals.current.get(key) : undefined
   const proposed = proposal?.status === 'done' ? (AI_KINDS[proposal.s.kind] ?? 'task') : null
   const nextItem = index >= 0 ? inbox[index + 1] : undefined
+  const captured = splitCapture(item?.text ?? '')
 
   // Fresh form for every item.
   useEffect(() => {
     if (!item) return
-    const [first, ...rest] = item.text.split('\n')
     setStep('kind')
     setKind('task')
-    setTitle(first.slice(0, 140))
+    setTitle(captured.title)
     setProjectId('')
     setNewProjectName('')
     setGoal('')
@@ -104,7 +108,8 @@ export default function ClarifyPage() {
     setPlanned('')
     setRecurrence('')
     setMakeNext(false)
-    setNote(rest.join('\n').trim())
+    setNote(captured.note)
+    setNoteShown(false)
     setMore(false)
     setIsPrivate(false)
     setEvDate(todayISO())
@@ -124,9 +129,8 @@ export default function ClarifyPage() {
   // Going back from the form keeps what was typed there: the text has not changed then.
   useEffect(() => {
     if (!item || step !== 'kind') return
-    const [first, ...rest] = item.text.split('\n')
-    setTitle(first.slice(0, 140))
-    setNote(rest.join('\n').trim())
+    setTitle(captured.title)
+    setNote(captured.note)
   }, [item?.text]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Make next action" defaults to on when the project has none yet – set when the project is chosen, so a
@@ -144,8 +148,13 @@ export default function ClarifyPage() {
     setProjectId((id) => (!id || id === NEW || projects.some((p) => p.id === id) ? id : ''))
   }, [hidePrivate]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const finish = () => {
-    if (item) store.removeInboxItem(item.id)
+  useEffect(() => {
+    if (step === 'form' && note) setNoteShown(true)
+  }, [step, note])
+
+  const finish = (deleted = false) => {
+    if (item && deleted) store.removeInboxItem(item.id)
+    else if (item) store.fileInboxItem(item.id)
     if (requested) setParams({})
   }
 
@@ -191,8 +200,9 @@ export default function ClarifyPage() {
       if (s.dueDate) setDue(s.dueDate)
       if (s.plannedDate) setPlanned(s.plannedDate)
       if (k === 'meeting' && (s.plannedDate || s.dueDate)) setEvDate((s.plannedDate || s.dueDate)!)
-      if (s.note) setNote(s.note)
-      setMore(!!(s.dueDate || s.note))
+      // reworded by the AI: what was captured stays readable in the note
+      setNote(withOriginal(item!.text, [k === 'project' ? s.newProjectName || s.title : '', s.title || title], s.note || note))
+      setMore(!!s.dueDate)
     }
     const asProposed = !!s && k === proposed
     setRelated(asProposed ? (s.related ?? null) : null)
@@ -202,14 +212,18 @@ export default function ClarifyPage() {
     setStep('form')
   }
 
+  /** A title left empty falls back to the captured one; then the note must hold what was captured, too. */
+  const titled = (own: string) => (own.trim() ? { title: own, note } : { title: captured.title, note: withOriginal(item!.text, [captured.title, title], note) })
+
   const choose = (k: Kind) => {
     if (!item) return
     if (k === 'trash') {
-      finish()
+      finish(true)
       return
     }
     if (k === 'didIt') {
-      store.addTask({ title: title || item.text, projectId: null, status: 'done', completedAt: new Date().toISOString(), estimateMinutes: 5 })
+      const done = titled(title)
+      store.addTask({ title: done.title, description: done.note || undefined, projectId: null, status: 'done', completedAt: new Date().toISOString(), estimateMinutes: 5 })
       finish()
       return
     }
@@ -242,6 +256,8 @@ export default function ClarifyPage() {
         if (e.key === 'Escape') setStep('kind')
         return
       }
+      // a key held down must not run through the next items
+      if (e.repeat) return
       const el = e.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       const n = Number(e.key)
@@ -286,7 +302,7 @@ export default function ClarifyPage() {
     // Resolved only after the form has been validated, so a rejected save never leaves an empty project behind.
     const resolveProject = () =>
       projectId === NEW
-        ? store.addProject({ name: newProjectName.trim() || title.trim() || item.text.split('\n')[0], goals: firstGoal, private: isPrivate || undefined })
+        ? store.addProject({ name: newProjectName.trim() || title.trim() || captured.title, goals: firstGoal, private: isPrivate || undefined })
         : projectId
           ? projects.find((p) => p.id === projectId)
           : undefined
@@ -310,7 +326,8 @@ export default function ClarifyPage() {
       }
       case 'project': {
         if (!newProjectName.trim() && !title.trim()) return
-        const p = store.addProject({ name: newProjectName.trim() || item.text.split('\n')[0], goals: firstGoal, dueDate: due || undefined, notes: note || undefined, private: isPrivate || undefined })
+        const named = titled(newProjectName)
+        const p = store.addProject({ name: named.title, goals: firstGoal, dueDate: due || undefined, notes: named.note || undefined, private: isPrivate || undefined })
         if (title.trim()) store.addTask({ title, projectId: p.id, status: 'next', priority, estimateMinutes: estimate })
         break
       }
@@ -321,12 +338,13 @@ export default function ClarifyPage() {
           return
         }
         const chosenProject = resolveProject()
-        store.addEvent({ title, date: evDate, start: evStart, end: evEnd, kind: evKind, location: evLocation || undefined, projectId: chosenProject?.id ?? null })
+        store.addEvent({ title, date: evDate, start: evStart, end: evEnd, kind: evKind, location: evLocation || undefined, projectId: chosenProject?.id ?? null, notes: note || undefined })
         break
       }
       case 'someday': {
         const chosenProject = resolveProject()
-        store.addTask({ title: title || item.text, projectId: chosenProject?.id ?? null, status: 'someday', priority: 'low', private: isPrivate || undefined, description: note || undefined })
+        const idea = titled(title)
+        store.addTask({ title: idea.title, projectId: chosenProject?.id ?? null, status: 'someday', priority: 'low', private: isPrivate || undefined, description: idea.note || undefined })
         break
       }
       case 'didIt':
@@ -401,6 +419,12 @@ export default function ClarifyPage() {
     <label className="flex items-center gap-2 text-[13px] text-ink-2">
       <Checkbox checked={isPrivate} onChange={setIsPrivate} /> {kind === 'project' ? t('privacy.project') : t('privacy.task')}
     </label>
+  )
+
+  const noteField = (
+    <Field label={t('clarify.form.note')} hint={t('common.optional')}>
+      <Textarea value={note} onChange={(e) => setNote(e.target.value)} className="min-h-[60px]" />
+    </Field>
   )
 
   const moreToggle = (
@@ -541,18 +565,16 @@ export default function ClarifyPage() {
                             ))}
                           </Select>
                         </Field>
-                        <Field label={t('clarify.form.note')} hint={t('common.optional')}>
-                          <Textarea value={note} onChange={(e) => setNote(e.target.value)} className="min-h-[60px]" />
-                        </Field>
                       </div>
                     )}
+                    {(noteShown || more) && noteField}
                   </>
                 )}
 
                 {kind === 'project' && (
                   <>
                     <Field label={t('clarify.form.projectName')}>
-                      <Input autoFocus value={newProjectName} onChange={(e) => setNewProjectName(e.target.value)} placeholder={item.text.split('\n')[0]} />
+                      <Input autoFocus value={newProjectName} onChange={(e) => setNewProjectName(e.target.value)} placeholder={captured.title} />
                     </Field>
                     <Field label={t('clarify.form.goal')} hint={t('common.optional')}>
                       <Input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('clarify.form.goalPlaceholder')} />
@@ -570,6 +592,7 @@ export default function ClarifyPage() {
                         </Field>
                       </div>
                     )}
+                    {(noteShown || more) && noteField}
                   </>
                 )}
 
@@ -605,6 +628,7 @@ export default function ClarifyPage() {
                     </div>
                     {projectSelect}
                     {newProjectFields}
+                    {noteShown && noteField}
                   </>
                 )}
 
@@ -616,6 +640,7 @@ export default function ClarifyPage() {
                     {projectSelect}
                     {newProjectFields}
                     {!projectId && privateToggle}
+                    {noteShown && noteField}
                   </>
                 )}
 

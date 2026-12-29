@@ -5,6 +5,7 @@ import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChec
 import { useUi } from '@/store/useUi'
 import { useStore } from '@/store/useStore'
 import { useSync } from '@/store/useSync'
+import UndoLine from './UndoLine'
 import SyncNotice, { useSyncTrouble } from './SyncNotice'
 import { cx } from './ui'
 
@@ -67,6 +68,7 @@ export default function MobileNav() {
         </div>
       )}
       <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <UndoLine className="absolute inset-x-4 bottom-full mb-2 rounded-full border border-line bg-surface px-4 py-2" />
         <SyncNotice troubleOnly className="border-b border-line px-4 py-1.5" />
         <nav className="flex">
           <NavLink to="/today" className={({ isActive }) => tab(isActive)}>

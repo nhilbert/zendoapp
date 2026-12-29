@@ -40,7 +40,7 @@ const LABELS_BY_COLLECTION: Record<string, Record<string, string>> = {
   reviews: { notes: 'review.journal' },
 }
 /** Shown with their group's main field only. */
-const HIDDEN = new Set(['completedAt', 'statusBeforeDone', 'recurrenceAnchor'])
+const HIDDEN = new Set(['completedAt', 'statusBeforeDone', 'recurrenceAnchor', 'regularDates', 'ownAvailability'])
 const PROJECT_STATUS: Record<string, string> = { active: 'statusActive', planned: 'statusPlanned', someday: 'statusSomeday', archived: 'statusArchived' }
 const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 

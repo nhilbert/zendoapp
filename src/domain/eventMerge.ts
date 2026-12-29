@@ -1,11 +1,12 @@
 /**
  * Merge a fresh calendar import (Outlook sync or ICS file) into the events Zendo already has from that source.
  * Pure, shared by the server sync (server/repo.ts) and the ICS import in the store.
- *  - Known events (same externalId) keep their id and the owner's choices: kind, project, private flag.
+ *  - Known events (same externalId) keep their id and the owner's choices: kind, project, private flag,
+ *    notes, and whether it blocks time once that was set here.
  *  - A meeting moved to another day has a new externalId (id#date); it is still recognised by its id when
  *    that is unambiguous (CAL-11).
  *  - New occurrences of a series linked to a project (Project.meetingSeries) get that project (CAL-10).
- *  - With a window: linked events older than the window are history and kept until `keepLinkedSince` (CAL-12).
+ *  - With a window: linked events and events with notes older than the window are history and kept until `keepLinkedSince` (CAL-12).
  *  Everything else that is not in the import is removed.
  */
 import type { CalendarEvent, ISODate, Project } from './types.ts'
@@ -14,7 +15,7 @@ export type ImportedEvent = Omit<CalendarEvent, 'id'> & { id?: string }
 
 export interface MergeOptions {
   projects?: Pick<Project, 'id' | 'meetingSeries'>[]
-  /** first day of the import window: linked events before it are history, not removals */
+  /** first day of the import window: linked events (and ones with notes) before it are history, not removals */
   windowFrom?: ISODate
   /** linked history before this day is dropped */
   keepLinkedSince?: ISODate
@@ -79,13 +80,13 @@ export function mergeImportedEvents(previous: CalendarEvent[], incoming: Importe
 
   const merged: CalendarEvent[] = incoming.map((ev, i) => {
     const prev = matches.get(i)
-    if (prev) return { ...ev, id: prev.id, kind: prev.kind, projectId: prev.projectId, private: prev.private ?? ev.private }
+    if (prev) return { ...ev, id: prev.id, kind: prev.kind, projectId: prev.projectId, private: prev.private ?? ev.private, ...(prev.notes ? { notes: prev.notes } : {}), ...(prev.ownAvailability ? { availability: prev.availability, ownAvailability: true } : {}) }
     const fromSeries = ev.seriesId ? seriesProject.get(ev.seriesId) : undefined
     return { ...ev, id: ev.id ?? newId(), ...(fromSeries ? { projectId: fromSeries } : {}) }
   })
 
   const history = previous.filter(
-    (e) => !used.has(e.id) && !!e.projectId && windowFrom !== undefined && e.date < windowFrom && (keepLinkedSince === undefined || e.date >= keepLinkedSince),
+    (e) => !used.has(e.id) && (!!e.projectId || !!e.notes) && windowFrom !== undefined && e.date < windowFrom && (keepLinkedSince === undefined || e.date >= keepLinkedSince),
   )
   return {
     events: [...merged, ...history],

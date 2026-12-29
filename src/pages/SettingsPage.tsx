@@ -316,6 +316,9 @@ export default function SettingsPage() {
             <li className="flex items-center gap-2">
               <Kbd>Esc</Kbd> {t('settings.shortcutEsc')}
             </li>
+            <li className="flex items-center gap-2">
+              <Kbd>{t('settings.shortcutUndoKeys')}</Kbd> {t('settings.shortcutUndo')}
+            </li>
           </ul>
         </section>
       </div>

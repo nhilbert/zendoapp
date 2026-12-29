@@ -196,13 +196,20 @@
     "addMeeting": "+ Termin verknüpfen…",
     "linkRecurring": "„{{title}}“ ist ein Serientermin. Verknüpfen:",
     "delete": "Projekt löschen",
-    "deleteConfirm": "Dieses Projekt und alle seine Aktionen löschen?",
+    "deleteConfirm": "Projekt „{{name}}“ löschen?",
     "statusPlanned": "Geplant",
     "statusArchived": "Archiviert",
     "archivedHint": "Dieses Projekt ist archiviert und schreibgeschützt.",
     "unarchive": "Wieder aktivieren",
     "goals": "Ziele",
-    "addGoal": "Ziel hinzufügen…"
+    "addGoal": "Ziel hinzufügen…",
+    "deleteTasks_one": "{{count}} Aktion wird mit gelöscht.",
+    "deleteTasks_other": "{{count}} Aktionen werden mit gelöscht.",
+    "deleteBlocks_one": "{{count}} Wochenblock wird mit gelöscht.",
+    "deleteBlocks_other": "{{count}} Wochenblöcke werden mit gelöscht.",
+    "deleteMeetings_one": "{{count}} Termin bleibt, ohne Projekt.",
+    "deleteMeetings_other": "{{count}} Termine bleiben, ohne Projekt.",
+    "deleteArchive": "Zum Ablegen genügt der Status „Archiviert“: Dann bleibt alles erhalten."
   },
   "board": {
     "title": "Board",
@@ -240,7 +247,10 @@
     "dueToday": "heute fällig",
     "dueOn": "fällig {{date}}",
     "plannedOn": "geplant {{date}}",
-    "recurrence": "Wiederholung"
+    "recurrence": "Wiederholung",
+    "moveApplies": "Neues Datum gilt",
+    "moveOnce": "nur diesmal",
+    "moveAlways": "ab jetzt immer"
   },
   "today": {
     "title": "Heute",
@@ -257,7 +267,6 @@
     "fromBlocks": "Aus dem Wochenplan",
     "chores": "Anstehende Routinen",
     "addToDay": "Für heute einplanen",
-    "capacity": "{{meetings}} Termine · {{planned}} geplant · {{free}} frei",
     "emptyPlan": "Noch nichts geplant. Zieh rechts Kandidaten herein oder drück n, um einen Gedanken zu erfassen.",
     "noCandidates": "Nichts wartet. Genieße den Freiraum.",
     "notes": "Notizen zum Tag",
@@ -278,7 +287,11 @@
     "toToday": "Für heute einplanen",
     "unplan": "Nicht heute – zurück in die Liste",
     "allToToday": "Alle für heute",
-    "allBack": "Alle zurück in die Listen"
+    "allBack": "Alle zurück in die Listen",
+    "load": "{{meetings}} Termine · {{planned}} geplant",
+    "free": "{{hours}} frei",
+    "over": "{{hours}} zu viel",
+    "loadTitle": "Ab jetzt gerechnet: restliche Arbeitszeit minus restliche Termine und offene geplante Aktionen"
   },
   "week": {
     "title": "Woche",
@@ -288,7 +301,6 @@
     "nextWeek": "Nächste Woche",
     "palette": "Projekte",
     "chores": "Routinen / Admin",
-    "free": "{{hours}} frei",
     "meetings": "{{hours}} Termine",
     "planned": "{{hours}} geplant",
     "overplanned": "überplant",
@@ -296,7 +308,7 @@
     "addMeeting": "Termin hinzufügen…",
     "clickToResize": "Klicken ändert die Größe · × entfernt",
     "offDay": "frei",
-    "capacityLegend": "Ring: grau = Termine · Farbe = geplante Arbeit, Termine des Projekts darin dunkler · daneben die freien Stunden",
+    "capacityLegend": "Ring: grau = Termine · Farbe = geplante Arbeit, Termine des Projekts darin dunkler · daneben die unverplanten Stunden",
     "fullDay": "Tag belegt",
     "fullDayShort": "belegt",
     "blockIncludes": "enthält {{hours}} Termine dieses Projekts",
@@ -314,7 +326,8 @@
     "proposalDropped_other": "{{count}} Vorschläge passten nicht in die freie Zeit und wurden weggelassen.",
     "applyProposal": "Übernehmen",
     "discardProposal": "Verwerfen",
-    "proposalError": "Kein Vorschlag: {{message}}"
+    "proposalError": "Kein Vorschlag: {{message}}",
+    "unplanned": "{{hours}} unverplant"
   },
   "event": {
     "new": "Neuer Termin",
@@ -345,7 +358,10 @@
     "seriesOf": "Serie: {{name}}",
     "applyTo": "Gilt für",
     "applyOne": "nur diesen Termin",
-    "applySeries": "alle Termine der Serie"
+    "applySeries": "alle Termine der Serie",
+    "notes": "Notizen",
+    "fromOutlook": "Aus Outlook – Titel und Zeit dort ändern",
+    "fromIcs": "Aus einer Kalenderdatei – Titel und Zeit im Kalender ändern und neu importieren"
   },
   "review": {
     "title": "Rückblick",
@@ -463,6 +479,8 @@
     "importOffline": "Importieren geht nur mit Verbindung zum Server. Es wurde nichts geändert.",
     "importTimeout": "Der Server hat nicht rechtzeitig geantwortet. Zendo zeigt gleich den Stand, den er gespeichert hat.",
     "importRefused": "Der Server hat den Import abgelehnt ({{error}}). Es wurde nichts geändert.",
+    "shortcutUndoKeys": "Strg/⌘ Z",
+    "shortcutUndo": "letzte Löschung rückgängig machen",
     "trmnl": "TRMNL-Displays",
     "trmnlHint": "Diese Displays holen sich deinen Plan. Trennen beendet den Zugriff sofort; das Plugin entfernst du danach in TRMNL.",
     "trmnlArmHint": "Beginne hier, bevor du das Plugin in TRMNL installierst. Danach ist eine Installation innerhalb von zehn Minuten möglich.",
@@ -636,5 +654,11 @@
     "morning": "Vormittag",
     "afternoon": "Nachmittag",
     "focus": "Fokus"
+  },
+  "undo": {
+    "deleted": "Gelöscht: {{name}}",
+    "action": "Rückgängig",
+    "shortcut": "Rückgängig (Strg/⌘ + Z)",
+    "privateItem": "privater Eintrag"
   }
 }

@@ -24,6 +24,7 @@ import {
   candidatesForDay,
   compareProjects,
   dayCapacity,
+  dayLoad,
   eventsOn,
   isOpen,
   isOverplanned,
@@ -40,8 +41,9 @@ import {
   visibleBlocks,
 } from '../src/domain/selectors.ts'
 import { reviewId } from '../src/domain/snapshot.ts'
+import { splitCapture, withOriginal } from '../src/domain/capture.ts'
+import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSeries, withSingleNext } from '../src/domain/taskRules.ts'
 import { isPrivate, privateProjectIds, visibleData } from '../src/domain/visibility.ts'
-import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
  * Zendo operations for agents (the MCP tools): reads and writes on the server database with the
@@ -85,6 +87,8 @@ export interface TaskInput {
   waitingFor?: string | null
   recurrence?: Recurrence | null
   private?: boolean
+  /** recurring task: the dates of this change count from now on, not just this once */
+  repeatFromHere?: boolean
 }
 
 export interface ProjectInput {
@@ -313,12 +317,16 @@ export class Ops {
       this.write(d, { inbox })
       return { deleted: item.text }
     }
+    // As in Clarify: the item is gone afterwards, so its whole text stays in the title or the note.
+    const own = splitCapture(item.text)
     if (into === 'task') {
-      const { tasks, task } = this.buildTask(d, { title: item.text, ...input.task })
+      const title = input.task?.title?.trim() || own.title
+      const { tasks, task } = this.buildTask(d, { ...input.task, title, description: withOriginal(item.text, [title], input.task?.description ?? own.note) })
       this.write(d, { inbox, tasks })
       return { task: this.taskView({ ...d, tasks }, task, true) }
     }
-    const { projects, tasks, project } = this.buildProject(d, { name: item.text, ...input.project })
+    const name = input.project?.name?.trim() || own.title
+    const { projects, tasks, project } = this.buildProject(d, { ...input.project, name, notes: withOriginal(item.text, [name, input.project?.nextAction ?? ''], input.project?.notes ?? own.note) })
     this.write(d, { inbox, projects, tasks })
     return { project: this.projectSummary({ ...d, projects, tasks }, project) }
   }
@@ -388,7 +396,6 @@ export class Ops {
     set('plannedStart', input.plannedStart)
     set('waitingFor', input.waitingFor)
     set('recurrence', input.recurrence)
-    if (input.recurrence === null) delete t.recurrenceAnchor
     if (input.private !== undefined) t.private = input.private || undefined
     if (input.priority) t.priority = input.priority
     if (!t.plannedDate) delete t.plannedStart
@@ -418,7 +425,7 @@ export class Ops {
   taskUpdate(id: string, input: TaskInput) {
     const d = this.read()
     const target = this.task(d, id)
-    const changed: Task = { ...target, updatedAt: stamp() }
+    let changed: Task = { ...target, updatedAt: stamp() }
     if (input.title !== undefined) {
       if (!input.title.trim()) throw new BadRequest('title must not be empty')
       changed.title = input.title.trim()
@@ -426,11 +433,14 @@ export class Ops {
     if (input.project !== undefined) {
       changed.projectId = input.project === null ? null : this.project(d, input.project).id
       if (changed.projectId !== target.projectId) this.assertWorkable(d, changed.projectId)
+      // a next action hidden from the agent counts as well, as in the app
+      changed.status = statusInProject([...d.tasks, ...d.hidden.tasks], target, changed.projectId)
     }
     this.applyFields(changed, input)
+    changed = withSeries(target, changed, input.repeatFromHere)
     let tasks = d.tasks.map((t) => (t.id === id ? changed : t))
     const status = input.status
-    if (status && status !== target.status) {
+    if (status && status !== changed.status) {
       if (status === 'done') tasks = completeWithRecurrence(tasks, changed)
       else if (target.status === 'done') tasks = uncomplete(tasks, changed, status)
       else tasks = tasks.map((t) => (t.id === id ? { ...changed, status, order: Date.now() } : t))
@@ -449,7 +459,7 @@ export class Ops {
     this.write(d, { tasks })
     const spawned = done ? tasks.find((t) => t.spawnedFrom === id && t.status !== 'done') : undefined
     const project = target.projectId ? d.projects.find((p) => p.id === target.projectId) : undefined
-    const next = project ? nextActionOf(tasks, project.id) : undefined
+    const next = project ? nextActionOf([...tasks, ...d.hidden.tasks], project.id) : undefined
     return compact({
       task: this.taskView({ ...d, tasks }, tasks.find((t) => t.id === id)!),
       nextOccurrence: spawned ? this.taskView({ ...d, tasks }, spawned) : undefined,
@@ -475,7 +485,7 @@ export class Ops {
   }
 
   /** Plan tasks for a day (optionally at a time), or take them off the plan with date null. */
-  taskSchedule(ids: string[], date: ISODate | null, start?: string) {
+  taskSchedule(ids: string[], date: ISODate | null, start?: string, repeatFromHere = false) {
     checkDate(date, 'date')
     if (start && !isHHMM(start)) throw new BadRequest('start must be HH:mm')
     const d = this.read()
@@ -488,7 +498,7 @@ export class Ops {
       else delete next.plannedDate
       if (date && start && ids.length === 1) next.plannedStart = start
       else delete next.plannedStart
-      return next
+      return withSeries(t, next, repeatFromHere)
     })
     this.write(d, { tasks })
     return tasks.filter((t) => set_.has(t.id)).map((t) => this.taskView({ ...d, tasks }, t))
@@ -615,21 +625,26 @@ export class Ops {
     const blocks = visibleBlocks(d.blocks, d.projects, false)
     const tasks = this.workable(d)
     const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
+    const load = dayLoad(date, { today, now: this.now() }, d.settings, d.events, tasks)
     const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortForDay(a, b))
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
     const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date) : []
     const exclude = new Set([...leftovers, ...planned].map((t) => t.id))
-    const cand = candidatesForDay(date, tasks, blocks, d.projects, exclude)
+    const cand = candidatesForDay(date, tasks, blocks, d.projects, exclude, [...tasks, ...d.hidden.tasks])
     return compact({
       date,
       weekday: fmtWeekday(date, 'en', 'long'),
       isWorkDay: cap.isWorkDay,
       capacity: {
         workMinutes: cap.workMinutes,
-        meetingMinutes: cap.meetingMinutes,
         blockMinutes: cap.blockMinutes,
-        plannedTaskMinutes: cap.plannedTaskMinutes,
-        freeMinutes: cap.freeMinutes,
+        unplannedMinutes: cap.freeMinutes,
+        // the Today page's line: on today all of it counts from now on
+        fromNow: date === today || undefined,
+        meetingMinutes: load.meetings,
+        plannedTaskMinutes: load.planned,
+        freeMinutes: load.free,
+        overMinutes: load.over || undefined,
         fullDay: cap.fullDay,
         overplanned: isOverplanned(cap),
       },
@@ -666,7 +681,7 @@ export class Ops {
           meetings: events.map((e) => `${e.allDay ? 'all day' : `${e.start}–${e.end}`} ${e.title}`),
           blocks: blocksOn(blocks, date).map((b) => this.blockView(d, b)),
           plannedTasks: tasksPlannedOn(tasks, date).filter(isOpen).map((t) => t.title),
-          freeMinutes: cap.isWorkDay ? cap.freeMinutes : undefined,
+          unplannedMinutes: cap.isWorkDay ? cap.freeMinutes : undefined,
           overplanned: isOverplanned(cap) || undefined,
           fullDay: cap.fullDay || undefined,
         })

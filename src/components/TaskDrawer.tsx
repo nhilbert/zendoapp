@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, X } from 'lucide-react'
-import type { Priority, Recurrence, TaskStatus } from '@/domain/types'
+import type { Priority, Recurrence, Task, TaskStatus } from '@/domain/types'
 import { RECURRENCES, TASK_STATUSES } from '@/domain/types'
+import { repeatFromHere } from '@/domain/taskRules'
 import { useStore } from '@/store/useStore'
 import { useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
@@ -25,8 +26,13 @@ export default function TaskDrawer() {
   const deleteTask = useStore((s) => s.deleteTask)
   const addTaskNote = useStore((s) => s.addTaskNote)
   const [note, setNote] = useState('')
+  // A move switched to "from now on" here: kept so that it can be switched back while the drawer is open.
+  const [once, setOnce] = useState<Pick<Task, 'regularDates' | 'recurrenceAnchor'> | null>(null)
   // an unsent note belongs to the task it was typed for
-  useEffect(() => setNote(''), [taskId])
+  useEffect(() => {
+    setNote('')
+    setOnce(null)
+  }, [taskId])
 
   if (!task) return null
 
@@ -112,6 +118,25 @@ export default function TaskDrawer() {
             <PlannedDateInput value={task.plannedDate ?? ''} onChange={(d) => updateTask(task.id, { plannedDate: d || undefined, plannedStart: d ? task.plannedStart : undefined })} />
           </Field>
         </div>
+        {task.recurrence && (task.regularDates || once) && (
+          <div className="-mt-1 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
+            {t('task.moveApplies')}
+            <Segmented<'once' | 'always'>
+              size="sm"
+              value={task.regularDates ? 'once' : 'always'}
+              onChange={(v) => {
+                if (v === 'always' && task.regularDates) {
+                  setOnce({ regularDates: task.regularDates, recurrenceAnchor: task.recurrenceAnchor })
+                  updateTask(task.id, repeatFromHere(task))
+                } else if (v === 'once' && once) updateTask(task.id, once)
+              }}
+              options={[
+                { value: 'once', label: t('task.moveOnce') },
+                { value: 'always', label: t('task.moveAlways') },
+              ]}
+            />
+          </div>
+        )}
         {task.plannedDate && (
           <Field label={t('task.plannedStart')}>
             <div className="flex items-center gap-2">
@@ -125,7 +150,10 @@ export default function TaskDrawer() {
           </Field>
         )}
         <Field label={t('task.recurrence')}>
-          <Select value={task.recurrence ?? ''} onChange={(e) => updateTask(task.id, { recurrence: (e.target.value || undefined) as Recurrence | undefined })}>
+          <Select value={task.recurrence ?? ''} onChange={(e) => {
+              setOnce(null)
+              updateTask(task.id, { recurrence: (e.target.value || undefined) as Recurrence | undefined })
+            }}>
             <option value="">{t('recurrence.none')}</option>
             {RECURRENCES.map((r) => (
               <option key={r} value={r}>

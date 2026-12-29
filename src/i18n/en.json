@@ -196,13 +196,20 @@
     "addMeeting": "+ Add a meeting…",
     "linkRecurring": "“{{title}}” is a recurring meeting. Link:",
     "delete": "Delete project",
-    "deleteConfirm": "Delete this project and all its actions?",
+    "deleteConfirm": "Delete the project “{{name}}”?",
     "statusPlanned": "Planned",
     "statusArchived": "Archived",
     "archivedHint": "This project is archived and read-only.",
     "unarchive": "Reactivate",
     "goals": "Goals",
-    "addGoal": "Add a goal…"
+    "addGoal": "Add a goal…",
+    "deleteTasks_one": "{{count}} action is deleted with it.",
+    "deleteTasks_other": "{{count}} actions are deleted with it.",
+    "deleteBlocks_one": "{{count}} week block is deleted with it.",
+    "deleteBlocks_other": "{{count}} week blocks are deleted with it.",
+    "deleteMeetings_one": "{{count}} meeting stays, without a project.",
+    "deleteMeetings_other": "{{count}} meetings stay, without a project.",
+    "deleteArchive": "To put it away, the status “Archived” is enough: everything is kept then."
   },
   "board": {
     "title": "Board",
@@ -240,7 +247,10 @@
     "dueToday": "due today",
     "dueOn": "due {{date}}",
     "plannedOn": "planned {{date}}",
-    "recurrence": "Repeat"
+    "recurrence": "Repeat",
+    "moveApplies": "New date applies",
+    "moveOnce": "just this once",
+    "moveAlways": "from now on"
   },
   "today": {
     "title": "Today",
@@ -257,7 +267,6 @@
     "fromBlocks": "From the week plan",
     "chores": "Chores up next",
     "addToDay": "Add to today",
-    "capacity": "{{meetings}} meetings · {{planned}} planned · {{free}} free",
     "emptyPlan": "Nothing planned yet. Pull in candidates on the right, or press n to capture a thought.",
     "noCandidates": "Nothing waiting. Enjoy the space.",
     "notes": "Notes for the day",
@@ -278,7 +287,11 @@
     "toToday": "Plan for today",
     "unplan": "Not today – back to the list",
     "allToToday": "All for today",
-    "allBack": "All back to the lists"
+    "allBack": "All back to the lists",
+    "load": "{{meetings}} meetings · {{planned}} planned",
+    "free": "{{hours}} free",
+    "over": "{{hours}} too much",
+    "loadTitle": "From now on: working time left minus meetings left and open planned actions"
   },
   "week": {
     "title": "Week",
@@ -288,7 +301,6 @@
     "nextWeek": "Next week",
     "palette": "Projects",
     "chores": "Chores / admin",
-    "free": "{{hours}} free",
     "meetings": "{{hours}} meetings",
     "planned": "{{hours}} planned",
     "overplanned": "over capacity",
@@ -296,7 +308,7 @@
     "addMeeting": "Add a meeting…",
     "clickToResize": "Click to change size · × to remove",
     "offDay": "day off",
-    "capacityLegend": "Ring: grey = meetings · colour = planned work, the project’s own meetings darker · next to it the free hours",
+    "capacityLegend": "Ring: grey = meetings · colour = planned work, the project’s own meetings darker · next to it the unplanned hours",
     "fullDay": "day blocked",
     "fullDayShort": "full",
     "blockIncludes": "includes {{hours}} of this project’s meetings",
@@ -314,7 +326,8 @@
     "proposalDropped_other": "{{count}} suggestions did not fit the free time and were left out.",
     "applyProposal": "Apply",
     "discardProposal": "Discard",
-    "proposalError": "No proposal: {{message}}"
+    "proposalError": "No proposal: {{message}}",
+    "unplanned": "{{hours}} unplanned"
   },
   "event": {
     "new": "New meeting",
@@ -345,7 +358,10 @@
     "seriesOf": "series: {{name}}",
     "applyTo": "Apply to",
     "applyOne": "only this meeting",
-    "applySeries": "all meetings in this series"
+    "applySeries": "all meetings in this series",
+    "notes": "Notes",
+    "fromOutlook": "From Outlook – change title and time there",
+    "fromIcs": "From a calendar file – change title and time in the calendar and import again"
   },
   "review": {
     "title": "Review",
@@ -463,6 +479,8 @@
     "importOffline": "Importing needs a connection to the server. Nothing was changed.",
     "importTimeout": "The server did not answer in time. Zendo will show what it has saved in a moment.",
     "importRefused": "The server refused the import ({{error}}). Nothing was changed.",
+    "shortcutUndoKeys": "Ctrl/⌘ Z",
+    "shortcutUndo": "undo the last deletion",
     "trmnl": "TRMNL displays",
     "trmnlHint": "These displays fetch your plan. Disconnecting one stops its access at once; remove the plugin in TRMNL afterwards.",
     "trmnlArmHint": "Start here before you install the plugin in TRMNL. One installation is then possible within ten minutes.",
@@ -636,5 +654,11 @@
     "morning": "Morning",
     "afternoon": "Afternoon",
     "focus": "Focus"
+  },
+  "undo": {
+    "deleted": "Deleted: {{name}}",
+    "action": "Undo",
+    "shortcut": "Undo (Ctrl/⌘ + Z)",
+    "privateItem": "private item"
   }
 }

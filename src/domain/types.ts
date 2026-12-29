@@ -91,6 +91,8 @@ export interface TaskNote {
   createdAt: ISODateTime
 }
 
+export type RegularDates = Pick<Task, 'dueDate' | 'plannedDate' | 'plannedStart'>
+
 export interface Task {
   id: string
   title: string
@@ -110,6 +112,8 @@ export interface Task {
   recurrence?: Recurrence
   /** First due/planned date of the recurring series; keeps "the 31st" from drifting after February. */
   recurrenceAnchor?: ISODate
+  /** Only while this occurrence was moved "just this once": the dates it would regularly have; the next one follows them. */
+  regularDates?: RegularDates
   /** Id of the completed task this occurrence was spawned from (removed again if that completion is undone). */
   spawnedFrom?: string
   /** Status the task had before it was completed, restored when un-completed. */
@@ -147,12 +151,16 @@ export interface CalendarEvent {
   kind: EventKind
   /** undefined = busy */
   availability?: Availability
+  /** availability was chosen here for an imported event; the import keeps it instead of the calendar's */
+  ownAvailability?: boolean
   /** Private appointment (Outlook sensitivity private/personal, or set by hand). Masked while "hide private" is on; still blocks time. */
   private?: boolean
   location?: string
   /** online meeting link (Teams, Zoom …) behind the Join button; http(s) only, see domain/meeting.ts */
   joinUrl?: string
   projectId?: string | null
+  /** the owner's own notes; a calendar import never sets or replaces them */
+  notes?: string
   source: 'manual' | 'ics' | 'm365'
   /** external id (ICS UID) for de-duplication on re-import */
   externalId?: string

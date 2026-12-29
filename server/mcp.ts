@@ -44,6 +44,8 @@ const taskFields = {
   private: z.boolean().optional(),
 }
 
+const repeatFromHere = z.boolean().optional().describe('Recurring task only. Default false: a changed date moves just this occurrence and the next one follows the regular rhythm. true: the new date sets the rhythm from now on.')
+
 type Input = Record<string, unknown>
 
 function result(value: unknown) {
@@ -123,8 +125,8 @@ export function createMcpServer(repo: Repo, options: OpsOptions = {}): McpServer
   )
   tool(
     'task_update',
-    'Change a task. Only given fields change; null clears a field. status "done" completes it (recurring tasks spawn the next occurrence).',
-    { id: z.string(), title: z.string().optional(), ...taskFields },
+    'Change a task. Only given fields change; null clears a field. status "done" completes it (recurring tasks spawn the next occurrence). A date changed on a recurring task applies once unless repeatFromHere is true.',
+    { id: z.string(), title: z.string().optional(), ...taskFields, repeatFromHere },
     (a) => ops.taskUpdate(a.id as string, a as never),
     'destructive',
   )
@@ -132,9 +134,9 @@ export function createMcpServer(repo: Repo, options: OpsOptions = {}): McpServer
   tool('task_add_note', 'Append a dated note to a task (progress, outcome of a call).', { id: z.string(), text: z.string().min(1) }, (a) => ops.taskAddNote(a.id as string, a.text as string))
   tool(
     'task_schedule',
-    'Plan tasks for a day (date null takes them off the plan). A start time applies when scheduling a single task.',
-    { ids: z.array(z.string()).min(1), date: date.nullable(), start: time.optional() },
-    (a) => ops.taskSchedule(a.ids as string[], a.date as string | null, a.start as string | undefined),
+    'Plan tasks for a day (date null takes them off the plan). A start time applies when scheduling a single task. A recurring task is moved once unless repeatFromHere is true.',
+    { ids: z.array(z.string()).min(1), date: date.nullable(), start: time.optional(), repeatFromHere },
+    (a) => ops.taskSchedule(a.ids as string[], a.date as string | null, a.start as string | undefined, a.repeatFromHere as boolean | undefined),
   )
   tool(
     'task_delete',
@@ -190,14 +192,14 @@ export function createMcpServer(repo: Repo, options: OpsOptions = {}): McpServer
   // ---------- plan ----------
   tool(
     'plan_day',
-    'The plan of one day (default today): calendar, blocks, planned tasks, due/overdue, left-overs, suggestions, capacity.',
+    'The plan of one day (default today): calendar, blocks, planned tasks, due/overdue, left-overs, suggestions, capacity. For today meeting, free and over minutes count from now on (fromNow); unplannedMinutes is what the week plan has not blocked out.',
     { date: date.optional() },
     (a) => ops.day(a.date as string | undefined),
     'read',
   )
   tool(
     'plan_week',
-    'The rolling plan from a start day (default today) for N days (default 7): meetings, blocks, planned tasks, free time, deadlines.',
+    'The rolling plan from a start day (default today) for N days (default 7): meetings, blocks, planned tasks, time not blocked out yet (unplannedMinutes), deadlines.',
     { start: date.optional(), days: z.number().int().min(1).max(28).optional() },
     (a) => ops.week(a.start as string | undefined, a.days as number | undefined),
     'read',

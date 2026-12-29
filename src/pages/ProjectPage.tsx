@@ -23,6 +23,7 @@ export default function ProjectPage() {
   const settings = useStore((s) => s.settings)
   const updateProject = useStore((s) => s.updateProject)
   const deleteProject = useStore((s) => s.deleteProject)
+  const removeGoal = useStore((s) => s.removeGoal)
   const addTask = useStore((s) => s.addTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
   const [newTitle, setNewTitle] = useState('')
@@ -46,6 +47,19 @@ export default function ProjectPage() {
     const [g] = next.splice(index, 1)
     next.splice(index + delta, 0, g)
     setGoals(next)
+  }
+  // Names what goes, also what this page does not show (past blocks, private actions).
+  const deleteQuestion = () => {
+    const s = useStore.getState()
+    const count = (items: { projectId?: string | null }[]) => items.filter((x) => x.projectId === project.id).length
+    const [actions, planned, meetings] = [count(s.tasks), count(s.blocks), count(s.events)]
+    return [
+      t('project.deleteConfirm', { name: project.name }),
+      [actions && t('project.deleteTasks', { count: actions }), planned && t('project.deleteBlocks', { count: planned }), meetings && t('project.deleteMeetings', { count: meetings })].filter(Boolean).join('\n'),
+      archived ? '' : t('project.deleteArchive'),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
   const mine = [...tasks].sort(sortTasks)
   const next = nextActionOf(tasks, project.id)
@@ -139,7 +153,7 @@ export default function ProjectPage() {
                   <IconButton label="↓" disabled={i === goals.length - 1} onClick={() => moveGoal(i, 1)}>
                     <ChevronDown size={14} />
                   </IconButton>
-                  <IconButton label={t('common.remove')} onClick={() => setGoals(goals.filter((x) => x.id !== g.id))}>
+                  <IconButton label={t('common.remove')} onClick={() => removeGoal(project.id, g.id)}>
                     <X size={14} />
                   </IconButton>
                 </div>
@@ -244,7 +258,7 @@ export default function ProjectPage() {
           variant="danger"
           size="sm"
           onClick={() => {
-            if (window.confirm(t('project.deleteConfirm'))) {
+            if (window.confirm(deleteQuestion())) {
               deleteProject(project.id)
               navigate('/projects')
             }

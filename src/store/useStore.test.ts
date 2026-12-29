@@ -40,6 +40,21 @@ describe('next-action invariant', () => {
   })
 })
 
+describe('assigning a task to a project', () => {
+  it('keeps the project\'s next action; the assigned task becomes a to-do', () => {
+    const s = useStore.getState()
+    const p = s.addProject({ name: 'P' })
+    const next = s.addTask({ title: 'next', projectId: p.id, status: 'next' })
+    const chore = s.addTask({ title: 'chore', status: 'next' })
+    s.updateTask(chore.id, { projectId: p.id })
+    const status = (id: string) => useStore.getState().tasks.find((t) => t.id === id)!.status
+    expect([status(next.id), status(chore.id)]).toEqual(['next', 'todo'])
+    // editing the next action itself does not change anything
+    s.updateTask(next.id, { projectId: p.id, title: 'next step' })
+    expect(status(next.id)).toBe('next')
+  })
+})
+
 describe('recurring chores', () => {
   it('spawns the next occurrence in the future when completed', () => {
     const s = useStore.getState()
@@ -304,6 +319,10 @@ describe('what the store writes', () => {
     s.addBlock('2026-10-20', p.id, 0.75, 'note')
     s.addBlock('2026-10-20', null)
     s.saveReview('daily', '2026-10-20', 'notes')
+    const series = s.addTask({ title: 'series', recurrence: 'weekly', dueDate: '2026-10-20' })
+    s.updateTask(series.id, { dueDate: '2026-10-22' })
+    const own = s.addEvent({ title: 'with notes', date: '2026-10-21', start: '09:00', end: '10:00', kind: 'online', notes: 'mine' })
+    s.updateEvent(own.id, { availability: 'free' })
     const sent = JSON.parse(JSON.stringify(useStore.getState())) as Record<(typeof COLLECTIONS)[number], unknown[]>
     for (const c of COLLECTIONS) {
       expect(sent[c].length).toBeGreaterThan(0)

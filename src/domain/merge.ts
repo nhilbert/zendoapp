@@ -31,9 +31,12 @@ const GROUPS: Record<string, string[][]> = {
   tasks: [
     ['status', 'completedAt', 'statusBeforeDone', 'waitingFor'],
     ['plannedDate', 'plannedStart'],
-    ['recurrence', 'recurrenceAnchor'],
+    ['recurrence', 'recurrenceAnchor', 'regularDates'],
   ],
-  events: [['date', 'start', 'end', 'allDay']],
+  events: [
+    ['date', 'start', 'end', 'allDay'],
+    ['availability', 'ownAvailability'],
+  ],
 }
 const QUIET = new Set(['updatedAt', 'order'])
 

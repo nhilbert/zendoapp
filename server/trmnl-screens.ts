@@ -7,6 +7,7 @@ import {
   compareProjects,
   costOf,
   dayCapacity,
+  dayLoad,
   eventsOn,
   isBlocking,
   isOpen,
@@ -20,6 +21,7 @@ import {
   visibleBlocks,
   WORKSHOP_FULL_DAY_MINUTES,
 } from '../src/domain/selectors.ts'
+import { layoutLanes } from '../src/domain/lanes.ts'
 import { type VisibleEvent, visibleData } from '../src/domain/visibility.ts'
 import { translator, type Translate } from './i18n.ts'
 
@@ -48,6 +50,8 @@ export interface DisplayState {
 interface DisplayData {
   projects: Project[]
   tasks: Task[]
+  /** hidden ones included: only to know whether a project has a next action */
+  allTasks: Task[]
   events: VisibleEvent[]
   blocks: PlanBlock[]
   settings: Settings
@@ -64,6 +68,7 @@ export function displayData(state: DisplayState, busy: string): DisplayData {
   return {
     projects,
     tasks: data.tasks.filter((t) => !t.projectId || workable.has(t.projectId)),
+    allTasks: state.tasks,
     blocks: visibleBlocks(state.blocks, state.projects, hide),
     events: data.events,
     settings: safeTimes({ ...DEFAULT_SETTINGS, ...state.settings }),
@@ -198,7 +203,7 @@ function todos(c: Ctx, view: { width: number; height: number }, compact: boolean
   // Then, as on Today: unfinished tasks planned for an earlier day, deadlines not yet in today's plan,
   // and one next step per project blocked in the week plan.
   const leftovers = leftoverTasks(d.tasks, today)
-  const cands = candidatesForDay(today, d.tasks, d.blocks, d.projects, new Set(leftovers.map((x) => x.id)))
+  const cands = candidatesForDay(today, d.tasks, d.blocks, d.projects, new Set(leftovers.map((x) => x.id)), d.allTasks)
   const rows = [...timed, ...untimed, ...leftovers, ...cands.overdue, ...cands.due].map(taskRow)
   // A missing next action is a hint, not a task: no checkbox, but aligned with the rows above.
   const next = cands.fromBlocks.map(({ project: p, task }) => (task ? row(true, task.title, { project: p.name }) : row(false, t('today.nextMissing', { project: p.name }))))
@@ -236,30 +241,6 @@ function slotsOf(c: Ctx): { slots: Slot[]; allDay: CalendarEvent[] } {
   return { slots: slots.sort((a, b) => a.start - b.start || b.end - a.end), allDay: events.filter((e) => e.allDay) }
 }
 
-/** Side-by-side lanes for overlapping items: each cluster of overlaps is split into as many lanes as it needs. */
-function lanes(slots: Slot[]): { slot: Slot; lane: number; of: number }[] {
-  const out: { slot: Slot; lane: number; of: number }[] = []
-  let cluster: { slot: Slot; lane: number; of: number }[] = []
-  let ends: number[] = []
-  let clusterEnd = -1
-  const flush = () => {
-    for (const x of cluster) x.of = ends.length
-    out.push(...cluster)
-    cluster = []
-    ends = []
-  }
-  for (const slot of slots) {
-    if (slot.start >= clusterEnd) flush()
-    let lane = ends.findIndex((end) => end <= slot.start)
-    if (lane < 0) lane = ends.push(0) - 1
-    ends[lane] = slot.end
-    clusterEnd = Math.max(clusterEnd, slot.end)
-    cluster.push({ slot, lane, of: 0 })
-  }
-  flush()
-  return out
-}
-
 function scheduleTimeline(c: Ctx): string {
   const { d, t } = c
   const { slots, allDay } = slotsOf(c)
@@ -276,7 +257,7 @@ function scheduleTimeline(c: Ctx): string {
   const step = to - from > 12 * 60 ? 120 : 60
   let grid = ''
   for (let m = from; m < to; m += step) grid += `<div class="z-hour" style="top:${pct(m)}"><span>${esc(fmtTime(minutesToHHMM(m), c.locale).slice(0, 2))}</span></div>`
-  for (const { slot, lane, of } of lanes(slots)) {
+  for (const { item: slot, lane, of } of layoutLanes(slots)) {
     const short = slot.end - slot.start < 45
     const range = `${fmtTime(minutesToHHMM(slot.start), c.locale)}–${fmtTime(minutesToHHMM(slot.end), c.locale)}`
     grid +=
@@ -304,13 +285,11 @@ function scheduleList(c: Ctx, maxRows: number): string {
 }
 
 function schedule(c: Ctx, narrow = false): string {
-  const cap = dayCapacity(c.today, c.d.settings, c.d.events, c.d.blocks, c.d.tasks)
+  const load = dayLoad(c.today, c, c.d.settings, c.d.events, c.d.tasks)
+  const hours = (minutes: number) => fmtHours(minutes, c.locale)
   // The Today page's capacity line, word for word.
-  const capacity = c.t('today.capacity', {
-    meetings: fmtHours(cap.meetingMinutes, c.locale),
-    planned: fmtHours(cap.plannedTaskMinutes, c.locale),
-    free: fmtHours(Math.max(0, cap.workMinutes - cap.meetingMinutes - cap.plannedTaskMinutes), c.locale),
-  })
+  const rest = load.over > 0 ? c.t('today.over', { hours: hours(load.over) }) : c.t('today.free', { hours: hours(load.free) })
+  const capacity = `${c.t('today.load', { meetings: hours(load.meetings), planned: hours(load.planned) })} · ${rest}`
   // Half a screen wide, the date would wrap: the capacity line alone.
   return (narrow ? `<div class="z-head"><span>${esc(capacity)}</span></div>` : head(longDate(c), capacity)) + scheduleTimeline(c)
 }
@@ -388,7 +367,7 @@ function dayPlan(c: Ctx, date: ISODate) {
     : isOverplanned(cap)
       ? t('week.overplanned')
       : cap.isWorkDay
-        ? t('week.free', { hours: fmtHours(cap.freeMinutes, locale) })
+        ? t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
         : t('week.offDay')
   const events = eventsOn(d.events, date).filter(isBlocking)
   // All-day appointments and full-day workshops take the whole row instead of morning and afternoon.
@@ -466,7 +445,7 @@ function weekTable(c: Ctx, days: ISODate[], view: { width: number; height: numbe
 
 function weekTitle(c: Ctx, days: ISODate[]): string {
   const free = days.reduce((sum, date) => sum + dayPlan(c, date).free, 0)
-  return `${c.t('week.weekLabel', { week: isoWeekNumber(c.today) })} · ${c.t('week.free', { hours: fmtHours(free, c.locale) })} · ${updated(c)}`
+  return `${c.t('week.weekLabel', { week: isoWeekNumber(c.today) })} · ${c.t('week.unplanned', { hours: fmtHours(free, c.locale) })} · ${updated(c)}`
 }
 
 // ---------- entry ----------

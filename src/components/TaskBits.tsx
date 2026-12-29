@@ -2,10 +2,11 @@ import { type CSSProperties, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock, Hourglass, Lock, Repeat } from 'lucide-react'
 import type { ISODate, Project, ProjectColor, Task } from '@/domain/types'
-import { compareISO, fmtDate, fmtWeekday, todayISO } from '@/domain/dates'
+import { compareISO, fmtDate, fmtWeekday } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
 import { Button, Checkbox, Chip, Input, cx } from './ui'
+import { useToday } from './useNow'
 
 export function useLocale(): string {
   const { i18n } = useTranslation()
@@ -76,7 +77,7 @@ export function priorityTone(task: Task): string | false {
  */
 export function PlannedDateInput({ value, onChange }: { value: string; onChange: (date: string) => void }) {
   const { t } = useTranslation()
-  const today = todayISO()
+  const today = useToday()
   const isToday = value === today
   return (
     <div className="flex items-center gap-2">
@@ -99,7 +100,7 @@ export function PlannedDateInput({ value, onChange }: { value: string; onChange:
 export function useRelDay() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   return (iso: ISODate): string => {
     const diff = compareISO(iso, today)
     if (diff === 0) return t('common.today')
@@ -115,7 +116,7 @@ export function TaskMeta({ task, hideProject, hidePlanned, className }: { task: 
   const { t } = useTranslation()
   const projects = useProjectMap()
   const rel = useRelDay()
-  const today = todayISO()
+  const today = useToday()
   const project = task.projectId ? projects.get(task.projectId) : null
   const overdue = task.status !== 'done' && task.dueDate && compareISO(task.dueDate, today) < 0
   const dueToday = task.dueDate === today

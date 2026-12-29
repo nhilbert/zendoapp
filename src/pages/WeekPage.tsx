@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Sparkles, Video, X } fro
 import type { ISODate, PlanBlock, Project } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
 import { BLOCK_SIZES, BLOCK_SIZE_LABEL } from '@/domain/types'
-import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO, todayISO } from '@/domain/dates'
+import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO } from '@/domain/dates'
 import { blocksOn, dayCapacity, eventsOn, isBlocking, isOverplanned, tasksDueOn, visibleBlocks, type DayCapacity } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { CalendarNotice } from '@/components/CalendarNotice'
@@ -15,6 +15,7 @@ import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { Button, IconButton, PageHeader, cx, useIsPhone } from '@/components/ui'
 import { ProjectDot, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { useToday } from '@/components/useNow'
 import { type ProposedBlock, fitProposal } from '@/ai/week'
 import { aiErrorText } from '@/ai/errors'
 import { proposeWeek } from '@/ai'
@@ -29,10 +30,16 @@ type ProposalState = { status: 'loading' } | { status: 'ready'; summary: string;
 export default function WeekPage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const [offset, setOffset] = useState(0)
+  // null: the current week, which follows to the next one; a week chosen by hand stays
+  const [picked, setPicked] = useState<ISODate | null>(null)
   const [active, setActive] = useState<{ type: 'proj' | 'block'; id: string } | null>(null)
-  const today = todayISO()
-  const start = addDaysISO(startOfWeekISO(today), offset * 7)
+  const today = useToday()
+  const thisWeek = startOfWeekISO(today)
+  const start = picked ?? thisWeek
+  const move = (days: number) => {
+    const next = addDaysISO(start, days)
+    setPicked(next === thisWeek ? null : next)
+  }
   const weeks = [rangeISO(start, 7), rangeISO(addDaysISO(start, 7), 7)]
 
   const projects = useVisibleProjects()
@@ -59,7 +66,7 @@ export default function WeekPage() {
     // private projects (blocks and summary may name them) must not survive "hide private". Late answers are ignored.
     request.current += 1
     setProposal(null)
-  }, [offset, hidePrivate])
+  }, [start, hidePrivate])
   const propose = async () => {
     const mine = ++request.current
     setProposal({ status: 'loading' })
@@ -124,13 +131,13 @@ export default function WeekPage() {
             <Button variant="ghost" size="sm" onClick={() => void propose()} disabled={proposal?.status === 'loading'} title={t('week.proposeTitle')}>
               <Sparkles size={14} className="text-accent" /> {t('week.propose')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setOffset(0)} disabled={offset === 0}>
+            <Button variant="ghost" size="sm" onClick={() => setPicked(null)} disabled={start === thisWeek}>
               {t('week.thisWeek')}
             </Button>
-            <IconButton label="‹" onClick={() => setOffset((o) => o - 1)}>
+            <IconButton label="‹" onClick={() => move(-7)}>
               <ChevronLeft size={16} />
             </IconButton>
-            <IconButton label="›" onClick={() => setOffset((o) => o + 1)}>
+            <IconButton label="›" onClick={() => move(7)}>
               <ChevronRight size={16} />
             </IconButton>
           </>
@@ -386,7 +393,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
 
 /**
  * The day's load under the date: a small ring (meetings grey, planned blocks in their project colour with the
- * project's own meetings darker, the rest free) and the free hours next to it; amber when overplanned.
+ * project's own meetings darker, the rest unplanned) and the unplanned hours next to it; amber when overplanned.
  */
 function DayLoad({ cap }: { cap: DayCapacity }) {
   const { t } = useTranslation()
@@ -412,7 +419,7 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
   stops.push(`var(--surface-3) ${at}% 100%`)
   // a ring, not a disc: the mask cuts the middle out, so today's tint and the drop highlight show through
   const hole = 'radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px))'
-  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.free', { hours: fmtHours(cap.freeMinutes, locale) })
+  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
   return (
     <div className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
       {/* the outline sits on a wrapper: the mask would cut it off the ring itself */}

@@ -192,7 +192,7 @@ Conventions:
 | `inbox_list` | read | – | Unprocessed items, oldest first. |
 | `inbox_add` | write | `items[]` | Captures one item per text. Meant for meeting notes and e-mails: one self-contained sentence per actionable point. |
 | `inbox_update` | destructive | `id`, `text` | Rewrites an item. |
-| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The item text is the default title/name. |
+| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The first line of the item is the default title/name; the rest, and any wording a new title drops, goes into the description/notes. |
 
 ### Tasks
 
@@ -202,10 +202,10 @@ Conventions:
 | `task_get` | read | `id` | One task with full description and notes. |
 | `task_create` | write | `title`, `project`, `status`, `priority`, `estimateMinutes`, `dueDate`, `plannedDate`, `plannedStart`, `waitingFor`, `recurrence`, `description`, `private` | Creates a task. `status: next` makes it the project's next action; `status: done` logs it as completed. |
 | `task_create_many` | write | `tasks[]` (same fields) | Several tasks in one change, e.g. agreed action items. |
-| `task_update` | destructive | `id` + any field above, `title` | Changes a task. `status: done` completes it (recurring tasks spawn the next occurrence); reopening restores the previous status. |
+| `task_update` | destructive | `id` + any field above, `title`, `repeatFromHere` | Changes a task. `status: done` completes it (recurring tasks spawn the next occurrence); reopening restores the previous status. |
 | `task_complete` | write | `id`, `done` (default true) | Completes or reopens. Says when the project is left without a next action. |
 | `task_add_note` | write | `id`, `text` | Appends a dated note. |
-| `task_schedule` | write | `ids[]`, `date` (null = off the plan), `start` | Plans tasks for a day; a start time only when scheduling one task. |
+| `task_schedule` | write | `ids[]`, `date` (null = off the plan), `start`, `repeatFromHere` | Plans tasks for a day; a start time only when scheduling one task. |
 | `task_delete` | destructive | `id` | Deletes for good. Agents are told to prefer completing or `someday`. |
 
 ### Projects
@@ -221,8 +221,8 @@ Conventions:
 
 | Tool | Kind | Parameters | What it does |
 |---|---|---|---|
-| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, meeting, block and free minutes, overplanned), the day's review notes. |
-| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, free minutes, overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
+| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, block and `unplannedMinutes` for the whole day, overplanned; `meetingMinutes`, `plannedTaskMinutes`, `freeMinutes` and, when it is too much, `overMinutes` as on the Today page: for today counted from now, marked `fromNow`), the day's review notes. |
+| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, `unplannedMinutes` (not taken by meetings or blocks), overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
 | `plan_add_block` | write | `date`, `project` (null = chores/admin), `size` (0.25 \| 0.5 \| 0.75 \| 1 day, default 0.5), `note` | Reserves part of a day for an active project. |
 | `plan_update_block` | destructive | `id`, `date`, `project`, `size`, `note` | Moves, resizes or reassigns a block. |
 | `plan_remove_block` | destructive | `id` | Removes a block. |
@@ -240,8 +240,9 @@ Calendar events are read-only: they come from Outlook and appear in `plan_day`, 
 
 The tools share their rules with the app (`src/domain/taskRules.ts`, `src/domain/selectors.ts`):
 
-- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent.
-- Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again.
+- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent. Moving a task into a project that has a `next` task makes the moved one `todo`, unless the call sets `status`.
+- Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again. One without any date gets its next occurrence as `plannedDate`.
+- Changing `dueDate` or `plannedDate` of a recurring task (`task_update`, `task_schedule`) moves only this occurrence: the next one follows the regular rhythm and never falls into the same period again. `repeatFromHere: true` makes the new date the rhythm from now on.
 - No new tasks in, and no moving tasks into, archived projects.
 - Blocks only for `active` projects; sizes ¼, ½, ¾ or 1 day.
 - Project names are unique among current projects (archived ones may repeat a name). With `ZENDO_MCP_HIDE_PRIVATE=1` hidden projects count too; the answer then only says that the name cannot be used.

@@ -23,6 +23,20 @@ describe('Ops', () => {
     expect(repo.changedAt()).not.toBeNull()
   })
 
+  it('keeps the whole text of a clarified item, also when the agent rewords it', () => {
+    const { repo, ops } = setup()
+    const long = `${'Rückruf wegen Raum und Technik '.repeat(8)}Nummer 0123 456789`
+    const [a, b, c] = ops.inboxAdd([long, 'Jana wg. Angebot', 'Website\nmit Blog'])
+    ops.inboxClarify(a.id, 'task')
+    ops.inboxClarify(b.id, 'task', { task: { title: 'Jana anrufen', description: 'vor Freitag' } })
+    ops.inboxClarify(c.id, 'project')
+    const [first, second] = tasks(repo)
+    expect(first.title.length).toBeLessThanOrEqual(140)
+    expect(first.description).toBe(long)
+    expect(second).toMatchObject({ title: 'Jana anrufen', description: 'vor Freitag\n\nJana wg. Angebot' })
+    expect(repo.loadState().projects[0]).toMatchObject({ name: 'Website', notes: 'mit Blog' })
+  })
+
   it('keeps one next action per project and finds projects by name', () => {
     const { repo, ops } = setup()
     const p = ops.projectCreate({ name: 'Workshop Metro', goals: ['Team agrees on roles'], nextAction: 'Draft agenda', tasks: ['Book room'] })
@@ -88,6 +102,8 @@ describe('Ops', () => {
     expect(day.planned.map((x) => x.title)).toEqual(['Mail'])
     expect(day.suggestedFromBlocks.map((x) => x.title)).toEqual(['Write concept'])
     expect(day.capacity.blockMinutes).toBe(240)
+    // the clock of these tests stands at 09:00, an hour into the working day
+    expect(day.capacity).toMatchObject({ fromNow: true, plannedTaskMinutes: 30, freeMinutes: 510, unplannedMinutes: 360 })
     ops.blockUpdate(b.id!, { date: '2026-10-21', size: 1 })
     const week = ops.week(TODAY, 3)
     expect(week.days[1].blocks).toMatchObject([{ project: 'Active', size: 1 }])
@@ -116,6 +132,45 @@ describe('Ops', () => {
 })
 
 describe('Ops review fixes', () => {
+  it('files a task into a project without replacing its next action, unless the agent asks for it', () => {
+    const { repo, ops } = setup()
+    ops.projectCreate({ name: 'Work', nextAction: 'Step' })
+    const chore = ops.taskCreate({ title: 'Chore', status: 'next' }) as { id: string }
+    const status = (title: string) => tasks(repo).find((t) => t.title === title)!.status
+    ops.taskUpdate(chore.id, { project: 'Work' })
+    expect([status('Step'), status('Chore')]).toEqual(['next', 'todo'])
+    ops.taskUpdate(chore.id, { project: null, status: 'next' })
+    ops.taskUpdate(chore.id, { project: 'Work', status: 'next' })
+    expect([status('Step'), status('Chore')]).toEqual(['todo', 'next'])
+  })
+
+  it('moves a recurring task once by default, and for good when asked to', () => {
+    vi.useFakeTimers({ now: new Date('2026-10-20T09:00:00'), toFake: ['Date'] })
+    const { repo, ops } = setup()
+    const make = (title: string) => (ops.taskCreate({ title, recurrence: 'weekly', plannedDate: TODAY }) as { id: string }).id
+    const next = (title: string) => tasks(repo).find((t) => t.title === title && t.status !== 'done')!.plannedDate
+    const [a, b, c] = ['a', 'b', 'c'].map(make)
+    ops.taskUpdate(a, { plannedDate: '2026-10-22' })
+    ops.taskUpdate(b, { plannedDate: '2026-10-22', repeatFromHere: true })
+    ops.taskSchedule([c], '2026-10-22')
+    for (const id of [a, b, c]) ops.taskComplete(id)
+    expect(['a', 'b', 'c'].map(next)).toEqual(['2026-10-27', '2026-10-29', '2026-10-27'])
+    vi.useRealTimers()
+  })
+
+  it('files into a project with a hidden private next action as a to-do, and does not call that one missing', () => {
+    const { repo, ops } = setup()
+    const work = ops.projectCreate({ name: 'Work', tasks: ['Step'] }) as { id: string }
+    ops.taskCreate({ title: 'Secret step', project: 'Work', status: 'next', private: true })
+    const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
+    const chore = hidden.taskCreate({ title: 'Chore', status: 'next' }) as { id: string }
+    expect(hidden.taskUpdate(chore.id, { project: work.id })).toMatchObject({ status: 'todo' })
+    const done = hidden.taskComplete(chore.id)
+    expect(done.hint).toBeUndefined()
+    expect(JSON.stringify(done)).not.toContain('Secret')
+    expect(tasks(repo).find((t) => t.title === 'Secret step')!.status).toBe('next')
+  })
+
   it('demotes a hidden private next action when the agent sets a new one', () => {
     const { repo, ops } = setup()
     ops.projectCreate({ name: 'Work' })
@@ -142,11 +197,12 @@ describe('Ops review fixes', () => {
   it('masks meetings of a private project even when the meeting itself is not flagged', () => {
     const { repo, ops } = setup()
     const family = ops.projectCreate({ name: 'Family', private: true })
-    repo.applyChanges({ upserts: { events: [{ id: 'e1', title: 'Therapy session', location: 'Praxis', date: TODAY, start: '10:00', end: '11:00', kind: 'in_person', source: 'manual', projectId: family.id }] } })
+    repo.applyChanges({ upserts: { events: [{ id: 'e1', title: 'Therapy session', location: 'Praxis', notes: 'Befund mitbringen', date: TODAY, start: '10:00', end: '11:00', kind: 'in_person', source: 'manual', projectId: family.id }] } })
     const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
     const text = JSON.stringify(hidden.day(TODAY))
     expect(text).not.toContain('Therapy')
     expect(text).not.toContain('Praxis')
+    expect(text).not.toContain('Befund')
     expect(JSON.stringify(ops.day(TODAY))).toContain('Therapy session')
   })
 

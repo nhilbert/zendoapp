@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { Target, X } from 'lucide-react'
 import type { BlockSize, Task } from '@/domain/types'
 import { BLOCK_SIZE_LABEL } from '@/domain/types'
-import { fmtHours, fmtTime, toISODate, todayISO } from '@/domain/dates'
+import { fmtHours, fmtTime, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, nextActionOf, safeTimes, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
 import { useProjectTasks, useVisibleEvents } from '@/store/visible'
 import { Button, Checkbox, SectionLabel, Textarea, isTyping } from '@/components/ui'
 import { ProjectDot, TaskMeta, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
+import { useToday } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 
 const THEN_LIMIT = 5
@@ -36,6 +37,7 @@ export default function FocusPage() {
   const addTask = useStore((s) => s.addTask)
   const updateProject = useStore((s) => s.updateProject)
   const openTask = useUi((s) => s.openTask)
+  const today = useToday()
   const [showAll, setShowAll] = useState(false)
   const [newNext, setNewNext] = useState('')
   const [newTask, setNewTask] = useState('')
@@ -78,7 +80,6 @@ export default function FocusPage() {
     )
   }
 
-  const today = todayISO()
   const next = nextActionOf(mine, project.id)
   const open = mine.filter(isOpen).sort(sortTasks)
   const then = open.filter((x) => x.status === 'todo')

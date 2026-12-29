@@ -64,3 +64,14 @@ describe('checkSettings', () => {
     expect(checkSettings({ dayCapacityHours: 0, calendar: null })).toEqual({ settings: { calendar: null }, invalid: ['dayCapacityHours'] })
   })
 })
+
+describe('the regular dates of an occurrence moved once', () => {
+  const moved = (regularDates: unknown) => ({ id: 't', title: 'T', recurrence: 'weekly', regularDates })
+  it('are dates; a start-up repair drops unusable ones and keeps the task', () => {
+    expect(checkRecord('tasks', moved({ dueDate: '2026-10-20' })).ok).toBe(true)
+    expect(checkRecord('tasks', moved({ dueDate: 'soon' }))).toEqual({ ok: false, fields: ['regularDates'] })
+    const repaired = repairRecord('tasks', moved({ dueDate: 'soon' }))!
+    expect(repaired.record).toMatchObject({ title: 'T', recurrence: 'weekly' })
+    expect(repaired.record).not.toHaveProperty('regularDates')
+  })
+})

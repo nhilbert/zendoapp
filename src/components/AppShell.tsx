@@ -11,6 +11,7 @@ import SyncConflictDialog from './SyncConflictDialog'
 import ReplacedDialog from './ReplacedDialog'
 import MobileNav from './MobileNav'
 import SyncNotice from './SyncNotice'
+import UndoLine from './UndoLine'
 import { Kbd, cx, isTyping } from './ui'
 
 const NAV = [
@@ -23,6 +24,9 @@ const NAV = [
   { to: '/review', key: 'nav.review', icon: BookOpen, shortcut: 'r' },
 ] as const
 
+/** How long a deletion can be undone. */
+const UNDO_MS = 30_000
+
 export default function AppShell() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -32,12 +36,25 @@ export default function AppShell() {
   const closeAll = useUi((s) => s.closeAll)
   const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
   const updateSettings = useStore((s) => s.updateSettings)
+  const lastDeletion = useStore((s) => s.lastDeletion)
+  useEffect(() => {
+    if (!lastDeletion) return
+    const id = window.setTimeout(() => useStore.getState().forgetDeletion(), UNDO_MS)
+    return () => window.clearTimeout(id)
+  }, [lastDeletion])
   const togglePrivate = () => updateSettings({ hidePrivate: !useStore.getState().settings.hidePrivate })
 
   useEffect(() => {
     let pendingGo = false
     let timer: number | undefined
     const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        // in a field the browser undoes the typing
+        if (isTyping(e.target) || !useStore.getState().lastDeletion) return
+        e.preventDefault()
+        useStore.getState().undoDeletion()
+        return
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'Escape') {
         closeAll()
@@ -103,6 +120,7 @@ export default function AppShell() {
           </nav>
           <div className="mt-auto flex flex-col gap-3 px-2.5">
             <SyncNotice />
+            <UndoLine stacked />
             <button
               type="button"
               onClick={togglePrivate}
@@ -138,7 +156,12 @@ export default function AppShell() {
         <Outlet />
       </main>
       {!focus && <MobileNav />}
-      {focus && <SyncNotice className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 rounded-full border border-line bg-surface px-3 py-1.5" />}
+      {focus && (
+        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2 md:max-w-xs">
+          <UndoLine className="rounded-full border border-line bg-surface px-3 py-1.5" />
+          <SyncNotice className="rounded-full border border-line bg-surface px-3 py-1.5" />
+        </div>
+      )}
       <QuickCapture />
       <TaskDrawer />
       <EventDialog />

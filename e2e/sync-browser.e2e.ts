@@ -159,3 +159,14 @@ test('while private items are hidden, a refused private record is listed without
   await expect(page.locator('#refused')).toContainText('Privat (status)')
   await expect(page.getByText('Geheim')).toHaveCount(0)
 })
+
+test('on the phone the undo line stays above the line that says changes are waiting', async ({ page, zendo }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await zendo.change({ inbox: [{ id: 'i1', text: 'Weg damit', createdAt: '2026-10-01T08:00:00.000Z' }] })
+  await page.goto(`${zendo.url}/inbox`)
+  await page.route('**/api/changes', (r) => r.fulfill({ status: 500, json: { error: 'internal_error' } }))
+  await page.getByRole('button', { name: 'Löschen' }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('status').filter({ hasText: 'Nicht gespeichert', visible: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Rückgängig' }).filter({ visible: true }).click() // fails when something covers it
+  await expect(page.locator('main').getByText('Weg damit')).toBeVisible()
+})
