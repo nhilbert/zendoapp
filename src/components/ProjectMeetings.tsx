@@ -22,19 +22,21 @@ export function ProjectMeetings({ project, readOnly }: { project: Project; readO
   const updateEvent = useStore((s) => s.updateEvent)
   const linkSeries = useStore((s) => s.linkSeries)
   const openEvent = useUi((s) => s.openEvent)
-  const [pending, setPending] = useState<VisibleEvent | null>(null)
+  const [pendingId, setPendingId] = useState<string | null>(null)
 
   const today = todayISO()
   const now = nowHHMM()
   const shown = events.filter((e) => !e.masked)
   const mine = upcomingMeetings(shown, project.id, today, now)
   const unlinked = upcomingMeetings(shown, null, today, now)
+  // looked up anew, so the question does not keep the title of a meeting hidden meanwhile
+  const pending = unlinked.find((e) => e.id === pendingId)
   const when = (e: VisibleEvent) => `${fmtWeekday(e.date, locale)} ${fmtDate(e.date, locale)}`
 
   const link = (e: VisibleEvent, scope: 'one' | 'series') => {
     if (scope === 'series' && e.seriesId) linkSeries(e.seriesId, project.id)
     else updateEvent(e.id, { projectId: project.id })
-    setPending(null)
+    setPendingId(null)
   }
 
   return (
@@ -72,7 +74,7 @@ export function ProjectMeetings({ project, readOnly }: { project: Project; readO
             <Button size="sm" variant="primary" onClick={() => link(pending, 'series')}>
               {t('event.applySeries')}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPending(null)}>
+            <Button size="sm" variant="ghost" onClick={() => setPendingId(null)}>
               {t('common.cancel')}
             </Button>
           </div>
@@ -84,7 +86,7 @@ export function ProjectMeetings({ project, readOnly }: { project: Project; readO
               onChange={(ev) => {
                 const e = unlinked.find((x) => x.id === ev.target.value)
                 if (!e) return
-                if (e.seriesId) setPending(e)
+                if (e.seriesId) setPendingId(e.id)
                 else link(e, 'one')
               }}
               className="mt-2 h-8 w-auto max-w-full text-[13px] text-ink-2"

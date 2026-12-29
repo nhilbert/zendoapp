@@ -7,6 +7,7 @@ import { PROJECT_COLORS } from '@/domain/types'
 import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO, todayISO } from '@/domain/dates'
 import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { useProjectTasks } from '@/store/visible'
 import { Button, Checkbox, IconButton, Input, Select, SectionLabel, Textarea, cx } from '@/components/ui'
 import { ProjectDot, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { ProjectMeetings } from '@/components/ProjectMeetings'
@@ -17,7 +18,7 @@ export default function ProjectPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const project = useStore((s) => s.projects.find((p) => p.id === id))
-  const tasks = useStore((s) => s.tasks)
+  const { tasks, hiddenNext } = useProjectTasks(id)
   const blocks = useStore((s) => s.blocks)
   const settings = useStore((s) => s.settings)
   const updateProject = useStore((s) => s.updateProject)
@@ -60,7 +61,7 @@ export default function ProjectPage() {
       .filter(Boolean)
       .join('\n\n')
   }
-  const mine = tasks.filter((x) => x.projectId === project.id).sort(sortTasks)
+  const mine = [...tasks].sort(sortTasks)
   const next = nextActionOf(tasks, project.id)
   const todo = mine.filter((x) => x.status === 'todo')
   const waiting = mine.filter((x) => x.status === 'waiting')
@@ -187,6 +188,8 @@ export default function ProjectPage() {
           <div className="rounded-xl border border-accent/40 bg-accent-soft/60 px-4 py-3">
             <ul>{row(next)}</ul>
           </div>
+        ) : hiddenNext ? (
+          <p className="text-[13px] text-ink-3">{t('privacy.hiddenNext')}</p>
         ) : project.status === 'active' ? (
           <div className="rounded-xl border border-dashed border-amber/50 bg-amber-soft/40 px-4 py-3 text-[13px] text-amber">{t('project.noNextAction')}</div>
         ) : (
@@ -201,7 +204,7 @@ export default function ProjectPage() {
             onSubmit={(e) => {
               e.preventDefault()
               if (!newTitle.trim()) return
-              addTask({ title: newTitle, projectId: project.id, status: next ? 'todo' : 'next' })
+              addTask({ title: newTitle, projectId: project.id, status: next || hiddenNext ? 'todo' : 'next' })
               setNewTitle('')
             }}
             className="mb-2 flex items-center gap-2 px-2"

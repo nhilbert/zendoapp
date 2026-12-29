@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { compareProjects } from '@/domain/selectors'
 import type { Availability, CalendarEvent, EventKind } from '@/domain/types'
 import { AVAILABILITIES, EVENT_KINDS } from '@/domain/types'
 import { fmtDate, fmtTime, isHHMM, isISODate, todayISO } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
+import { usePrivacy, useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { safeJoinUrl } from '@/domain/meeting'
 import { useLocale } from './TaskBits'
@@ -35,6 +35,8 @@ export default function EventDialog() {
   const deleteEvent = useStore((s) => s.deleteEvent)
   const linkSeries = useStore((s) => s.linkSeries)
   const [draft, setDraft] = useState<Draft>(EMPTY)
+  const options = useProjectOptions(draft.projectId)
+  const { projectName } = usePrivacy()
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<SeriesScope>('series')
   const seriesProject = existing?.seriesId ? projects.find((p) => p.meetingSeries?.includes(existing.seriesId!)) : undefined
@@ -149,17 +151,14 @@ export default function EventDialog() {
               ))}
             </Select>
           </Field>
-          <Field label={t('event.project')} hint={existing?.seriesId ? (seriesProject ? t('event.seriesOf', { name: seriesProject.name }) : t('event.recurring')) : undefined}>
+          <Field label={t('event.project')} hint={existing?.seriesId ? (seriesProject ? t('event.seriesOf', { name: projectName(seriesProject.id) }) : t('event.recurring')) : undefined}>
             <Select value={draft.projectId ?? ''} onChange={(e) => set({ projectId: e.target.value || null })}>
               <option value="">{t('common.none')}</option>
-              {projects
-                .filter((p) => p.status === 'active' || p.status === 'planned' || p.id === draft.projectId)
-                .sort(compareProjects)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </Select>
           </Field>
         </div>

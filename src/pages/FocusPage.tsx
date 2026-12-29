@@ -8,7 +8,7 @@ import { fmtHours, fmtTime, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, nextActionOf, safeTimes, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
-import { useVisibleEvents } from '@/store/visible'
+import { useProjectTasks, useVisibleEvents } from '@/store/visible'
 import { Button, Checkbox, SectionLabel, Textarea, isTyping } from '@/components/ui'
 import { ProjectDot, TaskMeta, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { useToday } from '@/components/useNow'
@@ -28,7 +28,7 @@ export default function FocusPage() {
   const location = useLocation()
   const { id } = useParams()
   const project = useStore((s) => s.projects.find((p) => p.id === id))
-  const tasks = useStore((s) => s.tasks)
+  const { tasks: mine, hiddenNext } = useProjectTasks(id)
   const events = useVisibleEvents() // private appointments stay masked while hiding
   const blocks = useStore((s) => s.blocks)
   const settings = safeTimes(useStore((s) => s.settings))
@@ -80,8 +80,7 @@ export default function FocusPage() {
     )
   }
 
-  const mine = tasks.filter((x) => x.projectId === project.id)
-  const next = nextActionOf(tasks, project.id)
+  const next = nextActionOf(mine, project.id)
   const open = mine.filter(isOpen).sort(sortTasks)
   const then = open.filter((x) => x.status === 'todo')
   const waiting = open.filter((x) => x.status === 'waiting')
@@ -137,6 +136,8 @@ export default function FocusPage() {
               <TaskMeta task={next} hideProject className="mt-2" />
             </button>
           </div>
+        ) : hiddenNext ? (
+          <p className="text-[13px] text-ink-3">{t('privacy.hiddenNext')}</p>
         ) : (
           <div className="rounded-xl border border-dashed border-line-2 px-5 py-4">
             <p className="text-[14px] text-ink-2">{t('focus.noNext')}</p>
@@ -164,7 +165,7 @@ export default function FocusPage() {
         )}
       </section>
 
-      {next && then.length > 0 && (
+      {(next || hiddenNext) && then.length > 0 && (
         <section className="mt-8">
           <SectionLabel>{t('focus.then')}</SectionLabel>
           <ul className="flex flex-col">

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { compareProjects } from '@/domain/selectors'
 import { Trash2, X } from 'lucide-react'
 import type { Priority, Recurrence, Task, TaskStatus } from '@/domain/types'
 import { RECURRENCES, TASK_STATUSES } from '@/domain/types'
 import { repeatFromHere } from '@/domain/taskRules'
 import { useStore } from '@/store/useStore'
+import { useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { fmtDate, fmtTime } from '@/domain/dates'
 import { Button, Checkbox, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
@@ -19,7 +19,7 @@ export default function TaskDrawer() {
   const taskId = useUi((s) => s.taskId)
   const close = useUi((s) => s.closeTask)
   const task = useStore((s) => s.tasks.find((x) => x.id === taskId))
-  const projects = useStore((s) => s.projects)
+  const projects = useProjectOptions(task?.projectId)
   const updateTask = useStore((s) => s.updateTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
   const completeTask = useStore((s) => s.completeTask)
@@ -71,14 +71,11 @@ export default function TaskDrawer() {
         <Field label={t('task.project')}>
           <Select value={task.projectId ?? ''} onChange={(e) => updateTask(task.id, { projectId: e.target.value || null })}>
             <option value="">{t('task.chore')}</option>
-            {projects
-              .filter((p) => p.status === 'active' || p.status === 'planned' || p.id === task.projectId)
-              .sort(compareProjects)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
           </Select>
         </Field>
         <label className="flex items-center gap-2 text-[13px] text-ink-2">

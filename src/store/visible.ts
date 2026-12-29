@@ -1,17 +1,17 @@
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { CalendarEvent, PlanBlock, Project, Task } from '@/domain/types'
+import type { PlanBlock, Project, Task } from '@/domain/types'
 import { compareProjects, isWorkable, visibleBlocks } from '@/domain/selectors'
+import { type VisibleEvent, isPrivate, pickableProjects, privateProjectIds, visibleEvents, visibleTasks } from '@/domain/visibility'
 import { useStore } from './useStore'
 
 /**
  * "Hide private" mode: pages read tasks/projects/blocks through these hooks so
  * private items (and everything belonging to a private project) disappear from
- * every list, board, plan and review at once. Detail views keep full access.
+ * every list, board, plan and review at once. The rule is in domain/visibility.ts.
+ * A private item opened on purpose keeps full access.
  */
-export function isPrivateTask(task: Task, projects: Map<string, Project>): boolean {
-  return !!task.private || (!!task.projectId && !!projects.get(task.projectId)?.private)
-}
+export type { VisibleEvent }
 
 export function useHidePrivate(): boolean {
   return useStore((s) => !!s.settings.hidePrivate)
@@ -38,12 +38,8 @@ export function useVisibleTasks(opts: { includeInactive?: boolean } = {}): Task[
   const hide = useHidePrivate()
   const includeInactive = !!opts.includeInactive
   return useMemo(() => {
-    const map = new Map(projects.map((p) => [p.id, p]))
-    return tasks.filter((t) => {
-      const project = t.projectId ? map.get(t.projectId) : undefined
-      if (t.projectId && (!project || (!includeInactive && !isWorkable(project)))) return false
-      return !hide || !isPrivateTask(t, map)
-    })
+    const listed = new Set(projects.filter((p) => includeInactive || isWorkable(p)).map((p) => p.id))
+    return visibleTasks(tasks, projects, hide).filter((t) => !t.projectId || listed.has(t.projectId))
   }, [tasks, projects, hide, includeInactive])
 }
 
@@ -54,19 +50,58 @@ export function useVisibleBlocks(): PlanBlock[] {
   return useMemo(() => visibleBlocks(blocks, projects, hide), [blocks, projects, hide])
 }
 
-export type VisibleEvent = CalendarEvent & { masked?: boolean }
+/**
+ * Tasks for one project's own pages (project, focus). In a private project, opened on purpose, all of them;
+ * in any other its private tasks are left out while hiding, and `hiddenNext` says that one of them is the next action.
+ */
+export function useProjectTasks(projectId: string | undefined): { tasks: Task[]; hiddenNext: boolean } {
+  const tasks = useStore((s) => s.tasks)
+  const hide = useStore((s) => !!s.settings.hidePrivate && !s.projects.find((p) => p.id === projectId)?.private)
+  return useMemo(() => {
+    const mine = tasks.filter((t) => t.projectId === projectId)
+    const shown = hide ? mine.filter((t) => !t.private) : mine
+    return { tasks: shown, hiddenNext: mine.some((t) => t.status === 'next') && !shown.some((t) => t.status === 'next') }
+  }, [tasks, projectId, hide])
+}
+
+/** Options for a project picker; a private project already set is named "Private project" while hiding. */
+export function useProjectOptions(current: string | null | undefined): { id: string; name: string }[] {
+  const projects = useStore((s) => s.projects)
+  const hide = useHidePrivate()
+  const { t } = useTranslation()
+  return useMemo(() => pickableProjects(projects, current, hide).map(({ project, masked }) => ({ id: project.id, name: masked ? t('privacy.project') : project.name })), [projects, current, hide, t])
+}
+
+/** Whether a record is private and hidden now, and a project's name as it may be shown (sync's list of replaced changes). */
+export function usePrivacy(): { isHidden: (collection: string, id: string) => boolean; projectName: (id: string) => string | undefined } {
+  const projects = useStore((s) => s.projects)
+  const tasks = useStore((s) => s.tasks)
+  const events = useStore((s) => s.events)
+  const blocks = useStore((s) => s.blocks)
+  const hide = useHidePrivate()
+  const { t } = useTranslation()
+  return useMemo(() => {
+    const ids = privateProjectIds(projects)
+    const lists: Record<string, { id: string; private?: boolean; projectId?: string | null }[]> = { projects, tasks, events, blocks }
+    return {
+      isHidden: (collection, id) => {
+        const record = hide ? lists[collection]?.find((r) => r.id === id) : undefined
+        return !!record && isPrivate(record, ids)
+      },
+      projectName: (id) => (hide && ids.has(id) ? t('privacy.project') : projects.find((p) => p.id === id)?.name),
+    }
+  }, [projects, tasks, events, blocks, hide, t])
+}
 
 /**
  * Events are never removed while hiding private items – their time is still
- * taken – but private ones are masked: generic title, no location, no join link,
- * no project, and they cannot be opened.
+ * taken – but private ones are masked: generic title, no details, no project,
+ * and they cannot be opened.
  */
 export function useVisibleEvents(): VisibleEvent[] {
   const events = useStore((s) => s.events)
+  const projects = useStore((s) => s.projects)
   const hide = useHidePrivate()
   const { t } = useTranslation()
-  return useMemo(
-    () => (hide ? events.map((e) => (e.private ? { ...e, title: t('privacy.privateEvent'), location: undefined, joinUrl: undefined, notes: undefined, masked: true } : e)) : events),
-    [events, hide, t],
-  )
+  return useMemo(() => visibleEvents(events, projects, hide, t('privacy.privateEvent')), [events, projects, hide, t])
 }

@@ -12,6 +12,8 @@ import { useSync } from '@/store/useSync'
 import { PRE_SYNC_BACKUP } from '@/sync/server'
 import { useLocale } from '@/components/TaskBits'
 import { AgentConnections } from '@/components/AgentConnections'
+import { TrmnlConnections } from '@/components/TrmnlConnections'
+import { BackupLine } from '@/components/BackupLine'
 import { Button, Checkbox, Field, Input, Kbd, PageHeader, SectionLabel, Segmented, Select, cx } from '@/components/ui'
 
 export default function SettingsPage() {
@@ -32,6 +34,12 @@ export default function SettingsPage() {
       .then((status) => setM365((m) => ({ ...m, status, down: false })))
       .catch((e) => setM365((m) => ({ ...m, down: e instanceof ServiceUnavailable, unconfigured: e instanceof NotConfigured, error: e instanceof ServiceUnavailable || e instanceof NotConfigured ? undefined : String(e.message) })))
   }, [])
+  const calendarError = (code: string) =>
+    code === 'sign_in_expired'
+      ? t('settings.m365SignInExpired')
+      : code === 'graph_unreachable'
+        ? t('settings.m365Unreachable')
+        : t('settings.m365Failed', { error: code })
   const m365Action = async (action: 'connect' | 'sync' | 'disconnect') => {
     setM365((m) => ({ ...m, busy: true, message: undefined, error: undefined }))
     try {
@@ -46,14 +54,17 @@ export default function SettingsPage() {
         setM365((m) => ({ ...m, status: { ...status, lastSync: r.lastSync }, message: t('settings.synced', { total: r.total, kept: r.kept, removed: r.removed }) }))
       } else if (action === 'sync') {
         const r = await syncCalendar()
-        setM365((m) => ({ ...m, status: m.status ? { ...m.status, lastSync: r.lastSync } : m.status, message: t('settings.synced', { total: r.total, kept: r.kept, removed: r.removed }) }))
+        setM365((m) => ({ ...m, status: m.status ? { ...m.status, lastSync: r.lastSync, lastError: null, needsSignIn: false } : m.status, message: t('settings.synced', { total: r.total, kept: r.kept, removed: r.removed }) }))
       } else {
         const status = await disconnect()
         updateSettings({ calendar: undefined })
         setM365((m) => ({ ...m, status, message: undefined }))
       }
     } catch (e) {
-      setM365((m) => ({ ...m, down: e instanceof ServiceUnavailable, unconfigured: e instanceof NotConfigured, error: e instanceof ServiceUnavailable ? t('settings.serviceDown') : e instanceof NotConfigured ? t('settings.m365NotConfigured') : String((e as Error).message) }))
+      setM365((m) => ({ ...m, down: e instanceof ServiceUnavailable, unconfigured: e instanceof NotConfigured, error: e instanceof ServiceUnavailable ? t('settings.serviceDown') : e instanceof NotConfigured ? t('settings.m365NotConfigured') : calendarError((e as Error).message) }))
+      // The attempt may have shown that a new sign-in is needed: the status then says so and offers it.
+      const status = await getStatus().catch(() => null)
+      if (status) setM365((m) => ({ ...m, status, error: status.lastError ? undefined : m.error }))
     } finally {
       setM365((m) => ({ ...m, busy: false }))
     }
@@ -214,13 +225,6 @@ export default function SettingsPage() {
               <span className="text-amber">{t('settings.serviceDown')}</span>
             ) : m365.unconfigured ? (
               <span className="text-ink-3">{t('settings.m365NotConfigured')}</span>
-            ) : m365.status?.connected ? (
-              <span className="text-ink">
-                {t('settings.connectedAs', { account: m365.status.account ?? '' })}
-                {(m365.status.lastSync ?? settings.calendar?.lastSync) && (
-                  <span className="text-ink-3"> · {t('settings.lastSync', { time: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date((m365.status.lastSync ?? settings.calendar?.lastSync)!)) })}</span>
-                )}
-              </span>
             ) : m365.status?.pending ? (
               <div className="fade-in text-ink">
                 {t('settings.deviceCode')}{' '}
@@ -230,6 +234,19 @@ export default function SettingsPage() {
                 <div className="my-2 select-all font-mono text-[20px] tracking-[0.2em]">{m365.status.pending.userCode}</div>
                 <span className="text-ink-3">{t('settings.deviceCodeWait')}</span>
               </div>
+            ) : m365.status?.connected ? (
+              <span className={m365.status.needsSignIn ? 'text-ink-2' : 'text-ink'}>
+                {t(m365.status.needsSignIn ? 'settings.m365Account' : 'settings.connectedAs', { account: m365.status.account ?? '' })}
+                {(m365.status.lastSync ?? settings.calendar?.lastSync) && (
+                  <span className="text-ink-3"> · {t('settings.lastSync', { time: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date((m365.status.lastSync ?? settings.calendar?.lastSync)!)) })}</span>
+                )}
+                {m365.status.lastError && (
+                  <span className="mt-1 block text-amber">
+                    {calendarError(m365.status.lastError.error)}
+                    {!m365.status.needsSignIn && <span className="text-ink-3"> · {new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(m365.status.lastError.at))}</span>}
+                  </span>
+                )}
+              </span>
             ) : (
               <span className="text-ink-3">{t('settings.notConnected')}</span>
             )}
@@ -242,9 +259,15 @@ export default function SettingsPage() {
             )}
             {m365.status?.connected && (
               <>
-                <Button variant="primary" disabled={m365.busy} onClick={() => void m365Action('sync')}>
-                  {t('settings.syncNow')}
-                </Button>
+                {m365.status.needsSignIn ? (
+                  <Button variant="primary" disabled={m365.busy} onClick={() => void m365Action('connect')}>
+                    {t('settings.m365SignInAgain')}
+                  </Button>
+                ) : (
+                  <Button variant="primary" disabled={m365.busy} onClick={() => void m365Action('sync')}>
+                    {t('settings.syncNow')}
+                  </Button>
+                )}
                 <Button variant="ghost" disabled={m365.busy} onClick={() => void m365Action('disconnect')}>
                   {t('settings.disconnect')}
                 </Button>
@@ -264,6 +287,7 @@ export default function SettingsPage() {
         </section>
 
         <AgentConnections />
+        <TrmnlConnections />
 
         <section>
           <SectionLabel>{t('settings.ai')}</SectionLabel>
@@ -324,6 +348,7 @@ export default function SettingsPage() {
             )}
             {syncState.pending > 0 && <span className="text-ink-3"> · {t('sync.pending', { count: syncState.pending })}</span>}
           </p>
+          <BackupLine />
           <input ref={jsonRef} type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
           <div className="flex flex-wrap gap-2">
             {syncState.status === 'signin' && (

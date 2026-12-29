@@ -413,6 +413,8 @@
     "model": "Model",
     "data": "Data",
     "dataHint": "The Zendo server stores everything in a SQLite database and keeps a copy every day. Export a JSON copy whenever you like.",
+    "backupLast": "Last backup copy: {{time}}",
+    "backupFailed": "The last backup copy failed. The server log says why.",
     "export": "Export JSON",
     "import": "Import JSON",
     "sample": "Load sample data",
@@ -443,6 +445,11 @@
     "importDone": "Data imported.",
     "importInvalid": "This file is not a Zendo export. Nothing was changed.",
     "m365NotConfigured": "Microsoft 365 is not configured: add MS_CLIENT_ID and MS_TENANT_ID to .env (see docs/outlook-setup.md) and restart.",
+    "m365Account": "Account {{account}}",
+    "m365SignInAgain": "Sign in again",
+    "m365SignInExpired": "Your Microsoft sign-in has expired. The calendar stays as it was until you sign in again.",
+    "m365Unreachable": "Microsoft could not be reached. Zendo tries again by itself.",
+    "m365Failed": "The sync failed ({{error}}). Zendo tries again by itself.",
     "aiServer": "The Zendo server uses {{provider}} with the key stored there: {{clarifyModel}} for Auto in Clarify, {{model}} for Propose in Week. Auto sends the inbox text and an overview of your active and planned projects (names, goals, notes, next action) and of your open and recently done tasks (titles, status, dates) – no task notes, no meetings. Propose sends project names, headline goals, due dates, open-work figures and free hours per day – no task or meeting titles. Private items only while they are shown.",
     "aiAuto": "Fetch a proposal automatically while clarifying",
     "aiAutoHint": "Sends each item (and the next one ahead) as soon as it shows up in Clarify – not only when you press a.",
@@ -461,7 +468,17 @@
     "agentsDisconnectConfirm": "Disconnect {{name}}? It loses access immediately and has to be approved again.",
     "agentsError": "Could not load or change the connections ({{error}}). Try again; until then they stay as they were.",
     "shortcutUndoKeys": "Ctrl/⌘ Z",
-    "shortcutUndo": "undo the last deletion"
+    "shortcutUndo": "undo the last deletion",
+    "trmnl": "TRMNL displays",
+    "trmnlHint": "These displays fetch your plan. Disconnecting one stops its access at once; remove the plugin in TRMNL afterwards.",
+    "trmnlArmHint": "Start here before you install the plugin in TRMNL. One installation is then possible within ten minutes.",
+    "trmnlArmButton": "Connect a TRMNL",
+    "trmnlArmedUntil": "One installation is possible until {{date}}.",
+    "trmnlNone": "No display connected.",
+    "trmnlUnconfirmed": "not confirmed by TRMNL yet",
+    "trmnlLastFetch": "last fetched {{date}}",
+    "trmnlNeverFetched": "not fetched yet",
+    "trmnlDisconnectConfirm": "Disconnect the display showing “{{view}}”? It gets no new data from now on and has to be installed again."
   },
   "weekday": {
     "1": "Mon",
@@ -493,6 +510,7 @@
     "project": "Private project",
     "hidden": "Private hidden",
     "visible": "Private visible",
+    "hiddenNext": "A private next action is hidden.",
     "privateEvent": "Private appointment"
   },
   "sync": {
@@ -526,11 +544,22 @@
     "restore": "Restore",
     "fine": "Fine",
     "keptDeletedHere": "Deleted in this browser, changed elsewhere meanwhile – so it was kept.",
+    "replacedPrivate": "Details appear here once private items are visible.",
     "keptDeletedThere": "Deleted elsewhere, changed in this browser – so it was kept.",
     "deleteAnyway": "Delete anyway",
     "fieldText": "Text",
     "fieldSize": "Size",
     "fieldNote": "Note"
+  },
+  "dnd": {
+    "role": "movable",
+    "instructions": "To move it, press Space, use the arrow keys, press Space to drop or Escape to cancel.",
+    "picked": "Picked up {{item}}.",
+    "over": "{{item}} over “{{target}}”.",
+    "overNothing": "{{item}} over no target.",
+    "dropped": "{{item}} dropped on “{{target}}”.",
+    "droppedNothing": "{{item}} released, nothing moved.",
+    "cancelled": "Moving cancelled: {{item}}."
   },
   "focus": {
     "label": "Focus",
@@ -551,6 +580,10 @@
     "notBlocked": "Not blocked in today's week plan.",
     "unavailable": "This project is archived or no longer exists."
   },
+  "calendarNotice": {
+    "stale": "Calendar: as of {{time}}",
+    "signIn": "Calendar: sign-in has expired"
+  },
   "trmnl": {
     "todos": "To-dos",
     "schedule": "Schedule",
@@ -566,6 +599,8 @@
     "viewSchedule": "Today's schedule",
     "viewWeek": "Week",
     "installTitle": "Which view should this TRMNL show?",
+    "installOnlyYou": "Continue only if you have just started this installation in TRMNL yourself: the display will then receive your plan. If not, close this page.",
+    "notStarted": "This continues only after you have started the connection in Zendo: Settings → TRMNL displays → “Connect a TRMNL”, then reload this page. If you are not installing anything in TRMNL right now, close this page.",
     "installHint": "The display shows private projects, tasks and appointments as the app does: while “hide private” is on they are left out, and private appointments appear only as “Busy”. You can change the view later in TRMNL under “Configure”.",
     "installFailed": "TRMNL did not accept the installation. Please start it again in TRMNL.",
     "expired": "This request has expired. Please start the installation again in TRMNL.",

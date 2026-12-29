@@ -1,4 +1,4 @@
-import type { BlockSize, CalendarEvent, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
+import type { BlockSize, CalendarEvent, EventKind, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
 import { DEFAULT_SETTINGS } from './types.ts'
 import { compareISO, daysBetween, durationMinutes, hhmmToMinutes, isHHMM, isoWeekday, toISODate } from './dates.ts'
 
@@ -147,13 +147,16 @@ export interface DayCapacity {
   blocks: { id: string; projectId: string | null; minutes: number; meetingMinutes: number }[]
 }
 
+/** A masked private meeting (visibility.ts) shows neither its kind nor its project; `cost` keeps both for the capacity. */
+export type CapacityEvent = CalendarEvent & { cost?: { kind: EventKind; projectId: string | null } }
+export const costOf = (e: CapacityEvent) => e.cost ?? { kind: e.kind, projectId: e.projectId ?? null }
 /**
  * Meeting minutes per project (null = no project), each event clipped to the budget window. Minutes two
  * meetings share count once, for the one that starts first (the longer one, if both start together).
  * With `from` (minutes of the day) only what lies after it counts; what a short workshop takes beyond its
  * own time, up to half a day, runs off in the time without meetings after it, so none appears when it ends.
  */
-function meetingCost(date: ISODate, settings: Settings, dayLength: number, events: CalendarEvent[], from = 0): { byProject: Map<string | null, number>; fullDay: boolean } {
+function meetingCost(date: ISODate, settings: Settings, dayLength: number, events: CapacityEvent[], from = 0): { byProject: Map<string | null, number>; fullDay: boolean } {
   let fullDay = false
   const windowStart = hhmmToMinutes(settings.budgetStart)
   const windowEnd = hhmmToMinutes(settings.budgetEnd)
@@ -181,9 +184,10 @@ function meetingCost(date: ISODate, settings: Settings, dayLength: number, event
   let ranOff = 0
   for (const { e, start, end } of timed) {
     const dur = end - start
+    const { kind, projectId: key } = costOf(e)
     let cost = Math.max(0, end - Math.max(start, covered))
     covered = Math.max(covered, end)
-    if (e.kind === 'workshop') {
+    if (kind === 'workshop') {
       if (dur >= WORKSHOP_FULL_DAY_MINUTES) fullDay = true
       const extra = Math.max(0, dayLength / 2 - dur)
       const gone = Math.min(extra, Math.max(0, idleSince(end) - ranOff))
@@ -191,7 +195,6 @@ function meetingCost(date: ISODate, settings: Settings, dayLength: number, event
       cost += extra - gone
     }
     if (cost === 0) continue
-    const key = e.projectId ?? null
     byProject.set(key, (byProject.get(key) ?? 0) + cost)
   }
   return { byProject, fullDay }
@@ -216,7 +219,7 @@ export interface DayLoad {
  * what they leave of the working time. Today counts from now on, any other day as a whole. The week plan's
  * blocks do not count here; Week and dayCapacity show what is not blocked out yet.
  */
-export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, rawSettings: Settings, events: CalendarEvent[], tasks: Task[]): DayLoad {
+export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, rawSettings: Settings, events: CapacityEvent[], tasks: Task[]): DayLoad {
   const settings = safeTimes(rawSettings)
   const from = date === clock.today ? hhmmToMinutes(clock.now) : 0
   const isWorkDay = settings.workDays.includes(isoWeekday(date))
@@ -232,7 +235,7 @@ export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, raw
 export function dayCapacity(
   date: ISODate,
   rawSettings: Settings,
-  events: CalendarEvent[],
+  events: CapacityEvent[],
   blocks: PlanBlock[],
   tasks: Task[],
 ): DayCapacity {

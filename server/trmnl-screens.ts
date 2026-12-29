@@ -5,6 +5,7 @@ import {
   blocksOn,
   candidatesForDay,
   compareProjects,
+  costOf,
   dayCapacity,
   dayLoad,
   eventsOn,
@@ -21,6 +22,7 @@ import {
   WORKSHOP_FULL_DAY_MINUTES,
 } from '../src/domain/selectors.ts'
 import { layoutLanes } from '../src/domain/lanes.ts'
+import { type VisibleEvent, visibleData } from '../src/domain/visibility.ts'
 import { translator, type Translate } from './i18n.ts'
 
 /**
@@ -48,7 +50,7 @@ export interface DisplayState {
 interface DisplayData {
   projects: Project[]
   tasks: Task[]
-  events: CalendarEvent[]
+  events: VisibleEvent[]
   blocks: PlanBlock[]
   settings: Settings
 }
@@ -58,17 +60,14 @@ export type Screens = { markup: string; markup_half_horizontal: string; markup_h
 /** What the display may show: the app's visibility rules, including its "hide private" switch. */
 export function displayData(state: DisplayState, busy: string): DisplayData {
   const hide = !!state.settings.hidePrivate
-  const privateIds = new Set(hide ? state.projects.filter((p) => p.private).map((p) => p.id) : [])
-  const projects = state.projects.filter((p) => p.status !== 'archived' && !privateIds.has(p.id)).sort(compareProjects)
+  const data = visibleData(state, { hidePrivate: hide, maskTitle: busy })
+  const projects = data.projects.filter((p) => p.status !== 'archived').sort(compareProjects)
   const workable = new Set(projects.filter(isWorkable).map((p) => p.id))
   return {
     projects,
-    tasks: state.tasks.filter((t) => !(hide && t.private) && (!t.projectId || workable.has(t.projectId))),
+    tasks: data.tasks.filter((t) => !t.projectId || workable.has(t.projectId)),
     blocks: visibleBlocks(state.blocks, state.projects, hide),
-    // Masked, never removed: their time is still taken.
-    events: state.events.map((e) =>
-      hide && (e.private || (e.projectId && privateIds.has(e.projectId))) ? { ...e, title: busy, location: undefined, joinUrl: undefined, notes: undefined, projectId: null } : e,
-    ),
+    events: data.events,
     settings: safeTimes({ ...DEFAULT_SETTINGS, ...state.settings }),
   }
 }
@@ -369,7 +368,7 @@ function dayPlan(c: Ctx, date: ISODate) {
         : t('week.offDay')
   const events = eventsOn(d.events, date).filter(isBlocking)
   // All-day appointments and full-day workshops take the whole row instead of morning and afternoon.
-  const takesDay = (e: CalendarEvent) => !!e.allDay || (e.kind === 'workshop' && durationMinutes(e.start, e.end) >= WORKSHOP_FULL_DAY_MINUTES)
+  const takesDay = (e: VisibleEvent) => !!e.allDay || (costOf(e).kind === 'workshop' && durationMinutes(e.start, e.end) >= WORKSHOP_FULL_DAY_MINUTES)
   const entry = (e: CalendarEvent, range = false): Entry => {
     const time = e.allDay ? '' : range ? `${fmtTime(e.start, locale)}–${fmtTime(e.end, locale)}` : fmtTime(e.start, locale)
     return { text: `${time} ${e.title}`.trim(), html: `<div class="zw-e">${time ? `<b>${esc(time)}</b> ` : ''}${esc(e.title)}</div>` }

@@ -140,6 +140,14 @@ export default function ClarifyPage() {
     else if (!projectId) setMakeNext(false)
   }, [projectId])
 
+  // Hiding private items also takes back what the form has from them: a linked task, the AI's reasoning, the project.
+  useEffect(() => {
+    if (!hidePrivate) return
+    setRelated(null)
+    setAi({ status: 'idle' })
+    setProjectId((id) => (!id || id === NEW || projects.some((p) => p.id === id) ? id : ''))
+  }, [hidePrivate]) // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => {
     if (step === 'form' && note) setNoteShown(true)
   }, [step, note])
