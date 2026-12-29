@@ -178,6 +178,18 @@ describe('OAuth for /mcp', () => {
     }
   })
 
+  it('hosted, an IPv6 network counts as one address, an IPv4 address written as IPv6 as itself', async () => {
+    const ctx = setup({ baseUrl: new URL('https://zendo.example.com'), allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email' })
+    const reg = async (peer: string) => (await ctx.app.request('/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': peer }, body: JSON.stringify({ redirect_uris: [CALLBACK] }) })).status
+    for (let i = 0; i < 20; i++) expect(await reg(i % 2 ? `2001:db8:0:1::${i}` : `2001:0DB8:0:1:${i}:0:0:9`)).toBe(201)
+    expect(await reg('2001:db8:0:1:ffff:ffff:ffff:ffff')).toBe(429)
+    expect(await reg('2001:db8:0:2::1')).toBe(201)
+    expect(await reg('2001:db8::1')).toBe(201)
+    for (let i = 0; i < 20; i++) expect(await reg(i % 2 ? '::ffff:203.0.113.7' : '203.0.113.7')).toBe(201)
+    expect(await reg('203.0.113.7')).toBe(429)
+    expect(await reg('::ffff:203.0.113.8')).toBe(201)
+  })
+
   it('hosted, a flood from one address does not drop a client that has just registered', async () => {
     const ctx = setup({ baseUrl: new URL('https://zendo.example.com'), allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email' })
     const reg = async (ip: string) => {

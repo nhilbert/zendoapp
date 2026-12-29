@@ -1,6 +1,7 @@
 import { Hono, type Context } from 'hono'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { createHash, randomBytes } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 import type { DatabaseSync } from 'node:sqlite'
 import { fromProxy } from './guard.ts'
 import { Arming } from './arming.ts'
@@ -56,6 +57,17 @@ const REGISTER_WINDOW_MS = 10 * 60_000
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 const randomToken = () => randomBytes(32).toString('base64url')
+/** Whom an address stands for: an IPv6 connection owns at least a /64, so that network counts, not the single address. */
+function networkOf(address: string): string {
+  if (!isIPv6(address)) return address
+  // URL writes every spelling the same way: lower case, no leading zeros, hexadecimal only
+  const [head, tail] = new URL(`http://[${address.replace(/%.*/, '')}]`).hostname.slice(1, -1).split('::')
+  const mapped = head === '' && /^ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(tail)
+  if (mapped) return mapped.slice(1).flatMap((x) => [parseInt(x, 16) >> 8, parseInt(x, 16) & 255]).join('.')
+  const [left, right] = [head, tail ?? ''].map((x) => x.split(':').filter(Boolean))
+  return [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right].slice(0, 4).join(':')
+}
+
 const isLoopbackHost = (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]'
 const isLoopbackAddress = (addr: string | undefined) => !!addr && (addr === '::1' || /^(::ffff:)?127\./.test(addr))
 
@@ -225,7 +237,7 @@ export class OAuthServer {
     if (this.local) return 0
     // Behind Caddy every connection comes from Caddy; it appends the client's address as the last entry.
     const forwarded = fromProxy(c.req.raw.headers, this.cfg.proxySecret) ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
-    const address = forwarded || this.cfg.remoteAddress(c) || 'unknown'
+    const address = networkOf(forwarded || this.cfg.remoteAddress(c) || 'unknown')
     const now = Date.now()
     for (const [k, v] of this.registrations) if (v.until <= now) this.registrations.delete(k)
     const seen = this.registrations.get(address) ?? { count: 0, until: now + REGISTER_WINDOW_MS }
