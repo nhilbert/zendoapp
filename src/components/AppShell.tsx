@@ -42,6 +42,17 @@ export default function AppShell() {
     const id = window.setTimeout(() => useStore.getState().forgetDeletion(), UNDO_MS)
     return () => window.clearTimeout(id)
   }, [lastDeletion])
+  // Whoever deleted something with the focus on it (its row, its drawer) goes on at "Undo", unless the list has a next row.
+  useEffect(
+    () =>
+      useStore.subscribe((s, before) => {
+        if (!s.lastDeletion || s.lastDeletion === before.lastDeletion || document.activeElement === document.body) return
+        window.setTimeout(() => {
+          if (document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>('[data-undo]')].find((b) => b.getClientRects().length > 0)?.focus({ preventScroll: true })
+        })
+      }),
+    [],
+  )
   const togglePrivate = () => updateSettings({ hidePrivate: !useStore.getState().settings.hidePrivate })
 
   useEffect(() => {
@@ -166,13 +177,13 @@ export default function AppShell() {
           </div>
         </aside>
       )}
-      <main className={cx('min-w-0 flex-1 px-4 pt-5 md:px-12', focus ? 'pb-10 md:py-8' : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-10')}>
+      <main className={cx('min-w-0 flex-1 px-4 pt-5 md:px-12', focus ? 'pb-10 md:py-8' : 'pb-[max(calc(5.5rem+env(safe-area-inset-bottom)),calc(var(--bottom-bar,0px)+1.5rem))] md:py-10')}>
         <Outlet />
       </main>
       {!focus && <MobileNav />}
       {focus && (
         <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2 md:max-w-xs">
-          <UndoLine className="rounded-full border border-line bg-surface px-3 py-1.5" />
+          <UndoLine className="max-w-full rounded-full border border-line bg-surface px-3 py-1.5" />
           <SyncNotice className="rounded-full border border-line bg-surface px-3 py-1.5" />
         </div>
       )}

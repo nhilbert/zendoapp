@@ -13,7 +13,7 @@ import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Button, IconButton, PageHeader, cx, useIsPhone } from '@/components/ui'
+import { Button, IconButton, PageHeader, cx, removeRow, useIsPhone } from '@/components/ui'
 import { ProjectDot, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { useToday } from '@/components/useNow'
 import { type ProposedBlock, fitProposal } from '@/ai/week'
@@ -274,7 +274,7 @@ function BlockChip({
           type="button"
           onClick={(e) => {
             e.stopPropagation()
-            onRemove()
+            removeRow(e.currentTarget, onRemove)
           }}
           onPointerDown={(e) => e.stopPropagation()}
           className="reveal rounded-full p-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/blk:opacity-100"
@@ -356,9 +356,11 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
         {!compact && (
           <div className="flex min-h-[24px] flex-wrap items-start gap-1.5">
             {dayBlocks.map((b) => (
-              <Draggable key={b.id} id={`block:${b.id}`} label={(b.projectId && projectMap.get(b.projectId)?.name) || t('week.chores')} className="max-w-full">
-                <BlockChip block={b} project={b.projectId ? (projectMap.get(b.projectId) ?? null) : null} onCycle={() => cycleSize(b)} onRemove={() => removeBlock(b.id)} absorbed={capOf(b.id)} />
-              </Draggable>
+              <div key={b.id} data-row className="max-w-full">
+                <Draggable id={`block:${b.id}`} label={(b.projectId && projectMap.get(b.projectId)?.name) || t('week.chores')} className="max-w-full">
+                  <BlockChip block={b} project={b.projectId ? (projectMap.get(b.projectId) ?? null) : null} onCycle={() => cycleSize(b)} onRemove={() => removeBlock(b.id)} absorbed={capOf(b.id)} />
+                </Draggable>
+              </div>
             ))}
             {proposed.map((b) => (
               <ProposedChip key={b.key} block={b} project={b.projectId ? (activeProjects.find((p) => p.id === b.projectId) ?? null) : null} onRemove={() => onDropProposed(b.key)} />

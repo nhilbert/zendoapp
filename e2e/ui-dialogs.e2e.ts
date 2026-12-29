@@ -1,9 +1,10 @@
 import type { Page } from '@playwright/test'
 import { DEFAULT_SETTINGS } from '../src/domain/types.ts'
-import { type Zendo, event, expect, task, test, today } from './fixtures.ts'
+import { type Zendo, event, expect, project, task, test, today } from './fixtures.ts'
 
 const settings = { ...DEFAULT_SETTINGS, locale: 'de' }
 const focusIn = (page: Page, name: string) => page.getByRole('dialog', { name }).evaluate((d) => d.contains(d.ownerDocument.activeElement))
+const focused = (page: Page) => page.evaluate(`document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent`)
 
 /** This browser holds data the server's new database does not know: Zendo asks which side to keep. */
 async function conflict(page: Page, zendo: Zendo) {
@@ -97,4 +98,61 @@ test('on a phone the answers about which data to keep fit into their buttons', a
     expect(room.over).toBeLessThanOrEqual(0)
     expect(room.tall).toBeLessThanOrEqual(0)
   }
+})
+
+test('on a phone everything in "Mehr" can be tapped while the undo line and trouble are shown', async ({ page, zendo }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  await zendo.change({ inbox: [{ id: 'i1', text: 'Weg damit', createdAt: '2026-10-01T08:00:00.000Z' }] }, { settings })
+  await page.addInitScript(`localStorage.setItem('zendo.quarantine', ${JSON.stringify(JSON.stringify([{ collection: 'tasks', id: 'x1', label: 'Alt', fields: ['status'], record: { id: 'x1' }, at: '2026-10-01T08:00:00.000Z' }]))})`)
+  await page.goto(`${zendo.url}/inbox`)
+  await page.route('**/api/changes', (r) => r.fulfill({ status: 500, json: { error: 'internal_error' } }))
+  await page.getByRole('button', { name: 'Löschen' }).filter({ visible: true }).first().click()
+  await expect(page.getByRole('status').filter({ hasText: 'Nicht gespeichert', visible: true })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Gelöscht', visible: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Mehr' }).click()
+  await page.waitForTimeout(400) // the sheet fades in
+  const toggle = page.getByRole('button', { name: /^Privates/ }).filter({ visible: true })
+  const free = await toggle.evaluate((b) => {
+    const r = b.getBoundingClientRect()
+    return [r.top + 2, r.bottom - 2].every((y) => b.contains(b.ownerDocument.elementFromPoint(r.left + r.width / 2, y)))
+  })
+  expect(free).toBe(true)
+  await toggle.click()
+  await expect(page.getByRole('button', { name: 'Privates ausgeblendet' }).filter({ visible: true })).toBeVisible()
+})
+
+test('on a phone in focus mode the undo button stays on the screen, however long the name', async ({ page, zendo }) => {
+  await page.setViewportSize({ width: 390, height: 800 })
+  const long = 'Angebot für die Supervisionsreihe mit Kostenaufstellung und Terminvorschlägen'
+  await zendo.change({ projects: [project('p', { name: 'Umbau' })], tasks: [task('t', { title: long, projectId: 'p' })] }, { settings })
+  await page.goto(`${zendo.url}/focus/p`)
+  await page.getByRole('button', { name: long }).click()
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Aktion löschen' }).click()
+  const box = (await page.getByRole('button', { name: 'Rückgängig' }).filter({ visible: true }).boundingBox())!
+  expect(box.x + box.width).toBeLessThanOrEqual(390)
+})
+
+test('after a deletion with the keyboard the focus is on the next row, or on "Rückgängig" when none is left', async ({ page, zendo }) => {
+  await zendo.change({ inbox: ['eins', 'zwei', 'drei'].map((text, n) => ({ id: `i${n}`, text, createdAt: `2026-01-01T08:00:0${n}.000Z` })), tasks: [task('Bericht', { plannedDate: today() })] }, { settings })
+  await page.goto(`${zendo.url}/inbox`)
+  await expect(page.locator('main').getByText('drei')).toBeVisible()
+  // the undo line is announced because its region is there before the text
+  expect(await page.locator('aside').getByRole('status').count()).toBe(2)
+  const remove = (text: string) => page.getByRole('listitem').filter({ hasText: text }).getByRole('button', { name: 'Löschen' })
+  await remove('zwei').focus()
+  await page.keyboard.press('Enter')
+  await expect(remove('eins')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(remove('drei')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => focused(page)).toBe('Rückgängig')
+
+  await page.goto(`${zendo.url}/today`)
+  await page.getByRole('button', { name: 'Bericht' }).first().focus()
+  await page.keyboard.press('Enter')
+  page.on('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Aktion löschen' }).focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => focused(page)).toBe('Rückgängig')
 })

@@ -342,6 +342,19 @@ export function useLocalState(key: string, initial: string): [string, (value: st
   return [value, set]
 }
 
+/**
+ * Removes a row of a list and moves the focus to the same button of the next row, or of the one before at the
+ * end, so that the keyboard can go on from there. The last row leaves it to "Undo" (AppShell).
+ */
+export function removeRow(button: HTMLElement, remove: () => void): void {
+  const row = button.closest('[data-row],li')
+  const near = row?.nextElementSibling ?? row?.previousElementSibling
+  const name = button.getAttribute('aria-label')
+  const same = [...(near?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-label') === name)
+  remove()
+  same?.focus({ preventScroll: true })
+}
+
 /** True while the media query matches (e.g. useMediaQuery('(max-width: 767px)') for phones). */
 export function useMediaQuery(query: string): boolean {
   const get = () => typeof window !== 'undefined' && window.matchMedia(query).matches
