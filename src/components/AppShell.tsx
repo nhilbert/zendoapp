@@ -1,17 +1,20 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChecks, Settings, Sun } from 'lucide-react'
 import { useUi } from '@/store/useUi'
 import { useStore } from '@/store/useStore'
-import { useSync } from '@/store/useSync'
 import QuickCapture from './QuickCapture'
 import TaskDrawer from './TaskDrawer'
 import EventDialog from './EventDialog'
 import SyncConflictDialog from './SyncConflictDialog'
 import ReplacedDialog from './ReplacedDialog'
 import MobileNav from './MobileNav'
-import { Kbd, cx, isTyping } from './ui'
+import { isStep } from '@/domain/undo'
+import { closeTop, panelOpen, useBackOnNavigation } from './back'
+import SyncNotice from './SyncNotice'
+import UndoLine from './UndoLine'
+import { Kbd, cx, isTyping, modalOpen } from './ui'
 
 const NAV = [
   { to: '/today', key: 'nav.today', icon: Sun, shortcut: 't' },
@@ -23,65 +26,73 @@ const NAV = [
   { to: '/review', key: 'nav.review', icon: BookOpen, shortcut: 'r' },
 ] as const
 
-/**
- * Server trouble (offline, browser only, sign-in expired) stays visible, also in focus mode without the sidebar;
- * below it, quietly, the changes a sync merge replaced.
- */
-function SyncNotice({ className }: { className?: string }) {
-  const { t } = useTranslation()
-  const syncStatus = useSync((s) => s.status)
-  const replaced = useSync((s) => s.replaced.length)
-  const openReplaced = useUi((s) => s.openReplaced)
-  const trouble =
-    syncStatus === 'offline' || syncStatus === 'local' ? (
-      <NavLink to="/settings" className="text-[12px] text-amber hover:underline">
-        {t(`sync.${syncStatus}Short`)}
-      </NavLink>
-    ) : syncStatus === 'signin' ? (
-      <button type="button" onClick={() => window.location.reload()} title={t('sync.signin')} className="text-left text-[12px] text-amber hover:underline">
-        {t('sync.signinShort')}
-      </button>
-    ) : null
-  if (!trouble && !replaced) return null
-  return (
-    <div className={cx('flex flex-col items-start gap-1', className)}>
-      {trouble}
-      {replaced > 0 && (
-        <button type="button" onClick={openReplaced} className="text-left text-[12px] text-ink-3 hover:text-ink hover:underline">
-          {t('sync.replacedShort', { count: replaced })}
-        </button>
-      )}
-    </div>
-  )
-}
+/** How long a deletion can be undone. */
+const UNDO_MS = 30_000
 
 export default function AppShell() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   // Focus mode (/focus/:id): no navigation, only the project – capture and dialogs stay available.
   const focus = useLocation().pathname.startsWith('/focus/')
+  useBackOnNavigation()
   const openCapture = useUi((s) => s.openCapture)
-  const closeAll = useUi((s) => s.closeAll)
   const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
   const updateSettings = useStore((s) => s.updateSettings)
+  const lastDeletion = useStore((s) => s.lastDeletion)
+  useEffect(() => {
+    if (!lastDeletion) return
+    const id = window.setTimeout(() => useStore.getState().forgetDeletion(), UNDO_MS)
+    return () => window.clearTimeout(id)
+  }, [lastDeletion])
+  // Moves and ticks do not: a key pressed next (Space to scroll) would take them back.
+  // Whoever deleted something with the focus on it (its row, its drawer) goes on at "Undo", unless the list has a next row.
+  useEffect(
+    () =>
+      useStore.subscribe((s, before) => {
+        if (!s.lastDeletion || isStep(s.lastDeletion) || s.lastDeletion === before.lastDeletion || document.activeElement === document.body) return
+        window.setTimeout(() => {
+          if (document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>('[data-undo]')].find((b) => b.getClientRects().length > 0)?.focus({ preventScroll: true })
+        })
+      }),
+    [],
+  )
   const togglePrivate = () => updateSettings({ hidePrivate: !useStore.getState().settings.hidePrivate })
 
   useEffect(() => {
     let pendingGo = false
     let timer: number | undefined
+    // The field someone is typing in can go away under their hands (a new day, a change from elsewhere):
+    // the rest of the word is not meant as shortcuts.
+    let typed: { field: Element; at: number } | null = null
+    const onPointer = () => (typed = null)
     const onKey = (e: KeyboardEvent) => {
+      const letter = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey
+      if (isTyping(e.target)) typed = letter ? { field: e.target as Element, at: Date.now() } : null
+      else if (letter && typed && !typed.field.isConnected && Date.now() - typed.at < 2_000) {
+        typed.at = Date.now()
+        e.preventDefault()
+        return
+      }
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+        // in a field the browser undoes the typing
+        if (isTyping(e.target) || modalOpen() || !useStore.getState().lastDeletion) return
+        e.preventDefault()
+        useStore.getState().undoDeletion()
+        return
+      }
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'Escape') {
-        closeAll()
+        closeTop()
         return
       }
       if (isTyping(e.target)) return
+      if (e.key !== 'h' && modalOpen()) return
       if (pendingGo) {
         pendingGo = false
         const hit = NAV.find((n) => n.shortcut === e.key)
         if (hit) {
           e.preventDefault()
-          navigate(hit.to)
+          navigate(hit.to, { replace: panelOpen() })
         }
         return
       }
@@ -102,11 +113,13 @@ export default function AppShell() {
       }
     }
     window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer)
       window.clearTimeout(timer)
     }
-  }, [navigate, openCapture, closeAll]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [navigate, openCapture]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex min-h-dvh">
@@ -135,6 +148,7 @@ export default function AppShell() {
           </nav>
           <div className="mt-auto flex flex-col gap-3 px-2.5">
             <SyncNotice />
+            <UndoLine stacked />
             <button
               type="button"
               onClick={togglePrivate}
@@ -166,11 +180,18 @@ export default function AppShell() {
           </div>
         </aside>
       )}
-      <main className={cx('min-w-0 flex-1 px-4 pt-5 md:px-12', focus ? 'pb-10 md:py-8' : 'pb-[calc(5.5rem+env(safe-area-inset-bottom))] md:py-10')}>
+      <main className={cx('min-w-0 flex-1 px-4 pt-5 md:px-12', focus ? 'pb-10 md:py-8' : 'pb-[max(calc(5.5rem+env(safe-area-inset-bottom)),calc(var(--bottom-bar,0px)+1.5rem))] md:py-10')}>
         <Outlet />
+        {/* a new page starts at its top; back returns to where one was */}
+        <ScrollRestoration />
       </main>
       {!focus && <MobileNav />}
-      {focus && <SyncNotice className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 rounded-full border border-line bg-surface px-3 py-1.5" />}
+      {focus && (
+        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-4 z-30 flex max-w-[calc(100vw-2rem)] flex-col items-start gap-2 md:max-w-xs">
+          <UndoLine className="max-w-full rounded-full border border-line bg-surface px-3 py-1.5" />
+          <SyncNotice className="rounded-full border border-line bg-surface px-3 py-1.5" />
+        </div>
+      )}
       <QuickCapture />
       <TaskDrawer />
       <EventDialog />

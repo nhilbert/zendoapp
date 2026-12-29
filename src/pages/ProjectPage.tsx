@@ -4,10 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Plus, Target, X } from 'lucide-react'
 import type { ProjectStatus, Task } from '@/domain/types'
 import { PROJECT_COLORS } from '@/domain/types'
-import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO, todayISO } from '@/domain/dates'
+import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO } from '@/domain/dates'
 import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
-import { Button, Checkbox, IconButton, Input, Select, SectionLabel, Textarea, cx } from '@/components/ui'
+import { isTicked } from '@/store/ticking'
+import { useProjectTasks } from '@/store/visible'
+import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx, removeRow } from '@/components/ui'
+import { useUpLink } from '@/components/back'
+import { useToday } from '@/components/useNow'
 import { ProjectDot, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { ProjectMeetings } from '@/components/ProjectMeetings'
 
@@ -17,13 +21,16 @@ export default function ProjectPage() {
   const navigate = useNavigate()
   const { id } = useParams()
   const project = useStore((s) => s.projects.find((p) => p.id === id))
-  const tasks = useStore((s) => s.tasks)
+  const { tasks, hiddenNext } = useProjectTasks(id)
+  const today = useToday()
   const blocks = useStore((s) => s.blocks)
   const settings = useStore((s) => s.settings)
   const updateProject = useStore((s) => s.updateProject)
   const deleteProject = useStore((s) => s.deleteProject)
+  const removeGoal = useStore((s) => s.removeGoal)
   const addTask = useStore((s) => s.addTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
+  const up = useUpLink('/projects')
   const [newTitle, setNewTitle] = useState('')
   const [newGoal, setNewGoal] = useState('')
 
@@ -46,13 +53,26 @@ export default function ProjectPage() {
     next.splice(index + delta, 0, g)
     setGoals(next)
   }
-  const mine = tasks.filter((x) => x.projectId === project.id).sort(sortTasks)
+  // Names what goes, also what this page does not show (past blocks, private actions).
+  const deleteQuestion = () => {
+    const s = useStore.getState()
+    const count = (items: { projectId?: string | null }[]) => items.filter((x) => x.projectId === project.id).length
+    const [actions, planned, meetings] = [count(s.tasks), count(s.blocks), count(s.events)]
+    return [
+      t('project.deleteConfirm', { name: project.name }),
+      [actions && t('project.deleteTasks', { count: actions }), planned && t('project.deleteBlocks', { count: planned }), meetings && t('project.deleteMeetings', { count: meetings })].filter(Boolean).join('\n'),
+      archived ? '' : t('project.deleteArchive'),
+    ]
+      .filter(Boolean)
+      .join('\n\n')
+  }
+  const mine = [...tasks].sort(sortTasks)
   const next = nextActionOf(tasks, project.id)
   const todo = mine.filter((x) => x.status === 'todo')
   const waiting = mine.filter((x) => x.status === 'waiting')
   const someday = mine.filter((x) => x.status === 'someday')
   const done = mine.filter((x) => x.status === 'done')
-  const horizonStart = startOfWeekISO(todayISO())
+  const horizonStart = startOfWeekISO(today)
   const horizonEnd = addDaysISO(horizonStart, 14)
   const myBlocks = blocks.filter((b) => b.projectId === project.id && b.date >= horizonStart && b.date < horizonEnd).sort((a, b) => a.date.localeCompare(b.date))
 
@@ -62,7 +82,7 @@ export default function ProjectPage() {
 
   return (
     <div className="mx-auto max-w-3xl" style={projectVars(project.color)}>
-      <Link to="/projects" className="mb-6 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink">
+      <Link to="/projects" onClick={up} className="hit mb-6 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink">
         <ArrowLeft size={13} /> {t('nav.projects')}
       </Link>
 
@@ -92,16 +112,16 @@ export default function ProjectPage() {
         </label>
         <label className="flex items-center gap-2 text-ink-2">
           {t('project.due')}
-          <Input type="date" value={project.dueDate ?? ''} onChange={(e) => updateProject(project.id, { dueDate: e.target.value || undefined })} className="h-8 w-40 text-[13px]" />
+          <DateInput value={project.dueDate ?? ''} onChange={(d) => updateProject(project.id, { dueDate: d || undefined })} className="h-8 w-40 text-[13px]" />
         </label>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 pointer-coarse:ml-0 pointer-coarse:gap-0">
           {PROJECT_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               aria-label={c}
               onClick={() => updateProject(project.id, { color: c })}
-              className={cx('h-4 w-4 rounded-full border-2 transition-transform hover:scale-110', project.color === c ? 'border-ink' : 'border-transparent')}
+              className={cx('swatch h-4 w-4 rounded-full border-2 transition-transform hover:scale-110', project.color === c ? 'border-ink' : 'border-transparent')}
               style={{ background: `var(--c-${c})` }}
             />
           ))}
@@ -138,7 +158,7 @@ export default function ProjectPage() {
                   <IconButton label="↓" disabled={i === goals.length - 1} onClick={() => moveGoal(i, 1)}>
                     <ChevronDown size={14} />
                   </IconButton>
-                  <IconButton label={t('common.remove')} onClick={() => setGoals(goals.filter((x) => x.id !== g.id))}>
+                  <IconButton label={t('common.remove')} onClick={(e) => removeRow(e.currentTarget, () => removeGoal(project.id, g.id))}>
                     <X size={14} />
                   </IconButton>
                 </div>
@@ -173,6 +193,8 @@ export default function ProjectPage() {
           <div className="rounded-xl border border-accent/40 bg-accent-soft/60 px-4 py-3">
             <ul>{row(next)}</ul>
           </div>
+        ) : hiddenNext ? (
+          <p className="text-[13px] text-ink-3">{t('privacy.hiddenNext')}</p>
         ) : project.status === 'active' ? (
           <div className="rounded-xl border border-dashed border-amber/50 bg-amber-soft/40 px-4 py-3 text-[13px] text-amber">{t('project.noNextAction')}</div>
         ) : (
@@ -187,7 +209,7 @@ export default function ProjectPage() {
             onSubmit={(e) => {
               e.preventDefault()
               if (!newTitle.trim()) return
-              addTask({ title: newTitle, projectId: project.id, status: next ? 'todo' : 'next' })
+              addTask({ title: newTitle, projectId: project.id, status: (next && !isTicked(next)) || hiddenNext ? 'todo' : 'next' })
               setNewTitle('')
             }}
             className="mb-2 flex items-center gap-2 px-2"
@@ -241,7 +263,7 @@ export default function ProjectPage() {
           variant="danger"
           size="sm"
           onClick={() => {
-            if (window.confirm(t('project.deleteConfirm'))) {
+            if (window.confirm(deleteQuestion())) {
               deleteProject(project.id)
               navigate('/projects')
             }

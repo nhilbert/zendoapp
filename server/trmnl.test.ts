@@ -53,6 +53,22 @@ describe('TRMNL screens', () => {
     expect(markup_quadrant).not.toContain('class="z-proj"')
   })
 
+  it('a masked full-day workshop still takes the whole day', () => {
+    const events = STATE.events.map((e) => (e.id === 'ws' ? { ...e, projectId: 'home' } : e))
+    const week = (state: DisplayState) => renderScreens('week', state, TODAY, '08:15').markup
+    const markup = week({ ...STATE, events })
+    expect(markup).not.toContain('Workshop Süd')
+    expect(markup.match(/zw-long/g)?.length).toBe(week(STATE).match(/zw-long/g)?.length)
+  })
+
+  it('time blocked for a private project counts in the week, without its name', () => {
+    const left = (state: DisplayState) => renderScreens('week', state, TODAY, '08:15').markup.match(/[\d,]+ h unverplant/g)
+    const visible = { ...STATE, settings: { ...STATE.settings, hidePrivate: false } }
+    expect(left(STATE)).toEqual(left(visible))
+    expect(left(STATE)).not.toEqual(left({ ...STATE, blocks: STATE.blocks.filter((b) => b.projectId !== 'home') }))
+    expect(renderScreens('week', STATE, TODAY, '08:15').markup).not.toContain('Umzug')
+  })
+
   it('shows private items when the app shows them', () => {
     const shown = { ...STATE, settings: { ...STATE.settings, hidePrivate: false } }
     const todos = renderScreens('todos', shown, TODAY, '08:15').markup
@@ -79,7 +95,10 @@ describe('TRMNL screens', () => {
     expect(markup).toContain('jetzt 12:00')
     // the task and the meeting at 10:30 overlap: side by side, half the width each
     expect(markup).toMatch(/class="z-task" style="[^"]*width:calc\(50% - 4px\)"><span class="z-t">Angebot Nord/)
-    expect(markup).toContain('2,5 h Termine · 1,5 h geplant · 6 h frei')
+    // from now on: the meetings of the morning are over
+    expect(markup).toContain('1 h Termine · 1,5 h geplant · 3,5 h frei')
+    expect(renderScreens('schedule', STATE, TODAY, '07:00').markup).toContain('2,5 h Termine · 1,5 h geplant · 6 h frei')
+    expect(renderScreens('schedule', STATE, TODAY, '17:30').markup).toContain('0 h Termine · 1,5 h geplant · 1 h zu viel')
     // the short list shows what is still ahead
     expect(markup_quadrant).not.toContain('Jour fixe')
     expect(markup_quadrant).toContain('Belegt')
@@ -148,7 +167,7 @@ describe('TRMNL plugin flow', () => {
       return new Response(JSON.stringify(code === 'bad' ? { error: true, message: 'invalid code' } : { access_token: `token-${code}` }))
     }) as unknown as typeof fetch
     const trmnl = new TrmnlService(db, repo, { allowedUsers: [], accounts: [], fetch: fakeFetch, remoteAddress: () => '127.0.0.1', today: () => TODAY, now: () => '08:15', ...cfg })
-    return { app: createApp({ repo, trmnl: trmnl.routes() }), exchanged }
+    return { app: createApp({ repo, trmnl: trmnl.routes(), trmnlAdmin: trmnl.adminRoutes() }), exchanged, trmnl }
   }
   const host = { host: '127.0.0.1:5174' }
   const callback = 'https://trmnl.com/plugin_settings/new?playlist_item_id=7'
@@ -170,7 +189,7 @@ describe('TRMNL plugin flow', () => {
     expect((await markup(app, 'token-abc')).status).toBe(401)
     const ok = await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-abc'), body: JSON.stringify({ user: { email: 'n@example.de', uuid: 'u1', plugin_setting_id: 42 } }) })
     expect(ok.status).toBe(200)
-    const screens = await (await markup(app, 'token-abc')).json()
+    const screens = (await (await markup(app, 'token-abc')).json()) as Record<string, string>
     expect(Object.keys(screens).sort()).toEqual(['markup', 'markup_half_horizontal', 'markup_half_vertical', 'markup_quadrant'])
     expect(screens.markup).toContain('Zeitplan')
     expect((await markup(app, 'wrong')).status).toBe(401)
@@ -181,7 +200,7 @@ describe('TRMNL plugin flow', () => {
     const request = /name="request" value="([^"]+)"/.exec(manageHtml)![1]
     const saved = await app.request('/trmnl/manage', { method: 'POST', headers: { ...host, 'content-type': 'application/x-www-form-urlencoded' }, body: `request=${request}&view=week` })
     expect(await saved.text()).toContain('https://trmnl.com/plugin_settings/42/edit?force_refresh=true')
-    expect((await (await markup(app, 'token-abc')).json()).markup).toContain('KW 44')
+    expect(((await (await markup(app, 'token-abc')).json()) as Record<string, string>).markup).toContain('KW 44')
 
     expect((await app.request('/trmnl/uninstalled', { method: 'POST', headers: bearer('token-abc'), body: '{"user_uuid":"u1"}' })).status).toBe(200)
     expect((await markup(app, 'token-abc')).status).toBe(401)
@@ -189,8 +208,9 @@ describe('TRMNL plugin flow', () => {
 
 
   it('requires a shared proxy secret on hosted TRMNL approval pages', async () => {
-    const ctx = setup({ allowedUsers: ['norman@example.de'], userHeader: 'x-auth-request-email', proxySecret: 'shared-test-secret' })
-    const headers = { ...host, 'x-auth-request-email': 'norman@example.de' }
+    const ctx = setup({ allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email', proxySecret: 'shared-test-secret' })
+    const headers = { ...host, 'x-auth-request-email': 'owner@example.de' }
+    ctx.trmnl.arm('owner@example.de')
     const url = `/trmnl/install?code=abc&installation_callback_url=${encodeURIComponent(callback)}`
     expect((await ctx.app.request(url, { headers })).status).toBe(403)
     expect((await ctx.app.request(url, { headers: { ...headers, 'x-zendo-proxy-secret': 'bad' } })).status).toBe(403)
@@ -198,11 +218,12 @@ describe('TRMNL plugin flow', () => {
   })
 
   it('lets only the signed-in owner install, and only back to TRMNL', async () => {
-    const hosted = setup({ allowedUsers: ['norman@example.de'], userHeader: 'x-auth-request-email' })
+    const hosted = setup({ allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email' })
     expect((await hosted.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: host })).status).toBe(403)
     const other = { ...host, 'x-auth-request-email': 'other@example.de' }
     expect((await hosted.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: other })).status).toBe(403)
-    expect((await install(hosted.app, 'a', 'week', { ...host, 'x-auth-request-email': 'norman@example.de' })).status).toBe(302)
+    hosted.trmnl.arm('owner@example.de')
+    expect((await install(hosted.app, 'a', 'week', { ...host, 'x-auth-request-email': 'owner@example.de' })).status).toBe(302)
 
     const local = setup({ remoteAddress: () => '192.168.1.20' })
     expect((await local.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: host })).status).toBe(403)
@@ -212,13 +233,123 @@ describe('TRMNL plugin flow', () => {
     expect((await install(evil.app, 'a', 'nonsense')).status).toBe(400)
   })
 
+  describe('hosted, only after the owner started it in Settings', () => {
+    const owner = { ...host, 'x-auth-request-email': 'owner@example.de' }
+    const api = { ...owner, 'x-zendo': '1' }
+    const hosted = () => setup({ allowedUsers: ['owner@example.de', 'second@example.de'], userHeader: 'x-auth-request-email' })
+    const page = (app: ReturnType<typeof setup>['app'], headers = owner) => app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers })
+    const requestId = async (res: Response) => /name="request" value="([^"]+)"/.exec(await res.text())![1]
+    const pick = (app: ReturnType<typeof setup>['app'], request: string, headers = owner) =>
+      app.request('/trmnl/install', { method: 'POST', headers: { ...headers, 'content-type': 'application/x-www-form-urlencoded' }, body: `request=${request}&view=week` })
+
+    it('shows no choice before that, and says what the page is for', async () => {
+      const { app, exchanged } = hosted()
+      const before = await page(app)
+      expect(before.status).toBe(403)
+      expect(await before.text()).not.toContain('name="request"')
+      expect((await app.request('/api/trmnl/arm', { method: 'POST', headers: api })).status).toBe(200)
+      const open = await page(app)
+      expect(open.status).toBe(200)
+      expect(await open.text()).toContain('nur weiter, wenn du die Installation gerade selbst')
+      expect(exchanged).toEqual([])
+    })
+
+    it('one start is good for one installation', async () => {
+      const { app, exchanged, trmnl } = hosted()
+      trmnl.arm('owner@example.de')
+      const [first, second] = [await requestId(await page(app)), await requestId(await page(app))]
+      const answers = await Promise.all([pick(app, first), pick(app, second)])
+      expect(answers.map((r) => r.status).sort()).toEqual([302, 403])
+      expect(exchanged).toHaveLength(1)
+      expect((await page(app)).status).toBe(403)
+    })
+
+    it('the choice counts only from the user who opened the page, once, and in time', async () => {
+      const { app, exchanged, trmnl } = hosted()
+      const second = { ...host, 'x-auth-request-email': 'second@example.de' }
+      trmnl.arm('owner@example.de')
+      trmnl.arm('second@example.de')
+      // somebody else's page does not work for the owner, nor an invented request
+      expect((await pick(app, await requestId(await page(app, second)))).status).toBe(403)
+      expect((await pick(app, 'invented')).status).toBe(400)
+      expect(exchanged).toEqual([])
+      const id = await requestId(await page(app))
+      const now = Date.now
+      Date.now = () => now() + 11 * 60_000
+      try {
+        expect((await pick(app, id)).status).toBe(403)
+      } finally {
+        Date.now = now
+      }
+      expect(exchanged).toEqual([])
+      trmnl.arm('owner@example.de')
+      expect((await pick(app, id)).status).toBe(400) // used up by the attempt above
+      const fresh = await requestId(await page(app))
+      expect((await pick(app, fresh)).status).toBe(302)
+      expect((await pick(app, fresh)).status).toBe(400)
+    })
+
+    it('starting it for an agent does not open it for a display', async () => {
+      const { app } = hosted()
+      expect((await app.request('/api/mcp/arm', { method: 'POST', headers: api })).status).toBe(404)
+      expect((await page(app)).status).toBe(403)
+    })
+  })
+
+  it('lists the displays for Settings and disconnects one of them', async () => {
+    const { app } = setup()
+    const api = { ...host, 'x-zendo': '1' }
+    const list = async () => ((await (await app.request('/api/trmnl/connections', { headers: api })).json()) as { connections: { id: string }[] }).connections
+    await install(app, 'one', 'week')
+    await install(app, 'two', 'todos')
+    await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-one'), body: JSON.stringify({ user: { email: 'N@example.de', uuid: 'u1' } }) })
+    expect((await markup(app, 'token-one')).status).toBe(200)
+    const all = await list()
+    expect(all).toMatchObject([
+      { view: 'week', user: 'local', account: 'n@example.de', active: true, lastUsedAt: expect.any(String) },
+      { view: 'todos', user: 'local', account: null, active: false, lastUsedAt: null },
+    ])
+    expect((await app.request(`/api/trmnl/connections/${all[0].id}`, { method: 'DELETE', headers: host })).status).toBe(403)
+    // through a proxy the request is no longer "a browser on this machine"
+    expect((await app.request(`/api/trmnl/connections/${all[0].id}`, { method: 'DELETE', headers: { ...api, 'x-forwarded-for': '203.0.113.9' } })).status).toBe(403)
+    expect(await (await app.request(`/api/trmnl/connections/${all[0].id}`, { method: 'DELETE', headers: api })).json()).toEqual({ ok: true })
+    expect((await markup(app, 'token-one')).status).toBe(401)
+    expect(await list()).toMatchObject([{ view: 'todos' }])
+    expect(await (await app.request('/api/trmnl/connections/unknown', { method: 'DELETE', headers: api })).json()).toEqual({ ok: false })
+  })
+
   it('refuses an installation completed by a foreign TRMNL account', async () => {
-    const { app } = setup({ accounts: ['norman@example.de'] })
+    const { app } = setup({ accounts: ['owner@example.de'] })
     await install(app, 'x', 'todos')
     const res = await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'mallory@example.com', uuid: 'u9' } }) })
     expect(res.status).toBe(403)
     expect((await markup(app, 'token-x')).status).toBe(401)
     // even a later confirmation by the right account does not revive it
-    expect((await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'norman@example.de' } }) })).status).toBe(401)
+    expect((await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'owner@example.de' } }) })).status).toBe(401)
+  })
+})
+
+
+describe('DAY-11 TRMNL order', () => {
+  const titles = (markup: string) => [...markup.matchAll(/class="z-tt">([^<]+)</g)].map((m) => m[1])
+  it.each(['planned', 'overdue', 'due', 'blocks'] as const)('%s keeps high, normal, low order in every display size', (group) => {
+    const priorities = ['low', 'normal', 'high'] as const
+    const projects = priorities.map((id) => project({ id, name: id }))
+    const tasks = priorities.map((priority) => task({ id: priority, title: priority, priority,
+      ...(group === 'planned' ? { plannedDate: TODAY } : group === 'blocks' ? { projectId: priority, status: 'next' as const } : { dueDate: group === 'due' ? TODAY : '2026-10-25' }),
+    }))
+    tasks.splice(1, 0, task({ id: 'done', title: 'done', priority: 'high', plannedDate: TODAY, status: 'done' }))
+    const state: DisplayState = { ...STATE, projects, tasks, events: [], blocks: group === 'blocks' ? priorities.map((id) => ({ id, projectId: id, date: TODAY, size: 0.25 })) : [] }
+    for (const markup of Object.values(renderScreens('todos', state, TODAY, '08:15'))) {
+      expect(titles(markup)).toEqual(['high', 'normal', 'low'])
+    }
+  })
+  it('keeps timed tasks chronological ahead of untimed tasks in every display size', () => {
+    const state = { ...STATE, projects: [], events: [], blocks: [], tasks: [
+      task({ id: 'late', title: 'late', priority: 'high', plannedDate: TODAY, plannedStart: '14:00' }),
+      task({ id: 'untimed', title: 'untimed', priority: 'high', plannedDate: TODAY }),
+      task({ id: 'early', title: 'early', priority: 'low', plannedDate: TODAY, plannedStart: '09:00' }),
+    ] }
+    for (const markup of Object.values(renderScreens('todos', state, TODAY, '08:15'))) expect(titles(markup)).toEqual(['early', 'late', 'untimed'])
   })
 })

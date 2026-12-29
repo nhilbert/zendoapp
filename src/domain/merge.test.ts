@@ -78,3 +78,10 @@ it('labels records by title, name, text or date', () => {
   expect(recordLabel({ id: 'x', name: 'Project' })).toBe('Project')
   expect(recordLabel({ id: 'x', date: '2026-10-27', size: 0.5 })).toBe('2026-10-27')
 })
+
+it('joins what both sides wrote into the note of a day, also when the change arrives twice', () => {
+  const review = (notes: string) => ({ id: 'daily:2026-10-20', kind: 'daily', date: '2026-10-20', notes })
+  const r = mergeRecord('reviews', review('alt'), review('alt x'), review('alt\nvom Handy'), true)
+  expect(r).toMatchObject({ record: { notes: 'alt x\n\nvom Handy' }, conflicts: [] })
+  expect(mergeRecord('reviews', review('alt'), review('alt x'), r.record, true)).toMatchObject({ record: { notes: 'alt x\n\nvom Handy' }, conflicts: [] })
+})

@@ -1,4 +1,4 @@
-import type { BlockSize, CalendarEvent, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
+import type { BlockSize, CalendarEvent, EventKind, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
 import { DEFAULT_SETTINGS } from './types.ts'
 import { compareISO, daysBetween, durationMinutes, hhmmToMinutes, isHHMM, isoWeekday, toISODate } from './dates.ts'
 
@@ -113,8 +113,9 @@ export function blocksOn(blocks: PlanBlock[], date: ISODate): PlanBlock[] {
 }
 
 /**
- * Blocks that count in plans and capacity: blocks of archived projects are history and left out,
- * and with hidePrivate so are those of private projects. Week, Today and the AI proposal share this.
+ * Blocks in the plan: those of archived projects are history and left out. With hidePrivate also those of private
+ * projects: that is the list to show. What a day still has room for is always worked out without it (dayCapacity in
+ * Week, the TRMNL display, the agent's tools and the AI proposal): the time is taken, shown or not.
  */
 export function visibleBlocks(blocks: PlanBlock[], projects: Project[], hidePrivate: boolean): PlanBlock[] {
   const hidden = new Set(projects.filter((p) => p.status === 'archived' || (hidePrivate && p.private)).map((p) => p.id))
@@ -138,7 +139,7 @@ export interface DayCapacity {
   /** meeting minutes that sit inside blocks */
   absorbedMinutes: number
   plannedTaskMinutes: number
-  /** work minus uncovered meetings minus effective blocks (0 when overplanned) */
+  /** not blocked out yet ("unplanned"): work minus uncovered meetings minus effective blocks (0 when overplanned) */
   freeMinutes: number
   isWorkDay: boolean
   /** the whole day is taken: all-day busy event or a full-day workshop */
@@ -147,10 +148,100 @@ export interface DayCapacity {
   blocks: { id: string; projectId: string | null; minutes: number; meetingMinutes: number }[]
 }
 
+/** A masked private meeting (visibility.ts) shows neither its kind nor its project; `cost` keeps both for the capacity. */
+export type CapacityEvent = CalendarEvent & { cost?: { kind: EventKind; projectId: string | null } }
+export const costOf = (e: CapacityEvent) => e.cost ?? { kind: e.kind, projectId: e.projectId ?? null }
+/**
+ * Meeting minutes per project (null = no project), each event clipped to the budget window. Minutes two
+ * meetings share count once, for the one that starts first (the longer one, if both start together).
+ * With `from` (minutes of the day) only what lies after it counts; what a short workshop takes beyond its
+ * own time, up to half a day (`topUp`, included), runs off in the time without meetings after it, so none appears when it ends.
+ */
+function meetingCost(date: ISODate, settings: Settings, dayLength: number, events: CapacityEvent[], from = 0): { byProject: Map<string | null, number>; fullDay: boolean; topUp: number } {
+  let fullDay = false
+  const windowStart = hhmmToMinutes(settings.budgetStart)
+  const windowEnd = hhmmToMinutes(settings.budgetEnd)
+  const byProject = new Map<string | null, number>()
+  let covered = from // end of the latest meeting so far; they come in the order they start
+  const byStart = (a: CalendarEvent, b: CalendarEvent) => hhmmToMinutes(a.start) - hhmmToMinutes(b.start) || hhmmToMinutes(b.end) - hhmmToMinutes(a.end)
+  const dayEvents = eventsOn(events, date).filter(isBlocking).sort(byStart)
+  if (dayEvents.some((e) => e.allDay)) fullDay = true
+  // Only the overlap with the budget window counts: evening and early-morning events are free of charge.
+  const timed = dayEvents
+    .filter((e) => !e.allDay)
+    .map((e) => ({ e, start: Math.max(hhmmToMinutes(e.start), windowStart), end: Math.min(hhmmToMinutes(e.end), windowEnd) }))
+    .filter((x) => x.end > x.start)
+  /** Minutes between `a` and `from` without any meeting. */
+  const idleSince = (a: number) => {
+    let idle = 0
+    let at = a
+    for (const x of timed) {
+      if (x.start >= from) break
+      idle += Math.max(0, x.start - at)
+      at = Math.max(at, x.end)
+    }
+    return idle + Math.max(0, from - at)
+  }
+  let ranOff = 0
+  let topUp = 0
+  for (const { e, start, end } of timed) {
+    const dur = end - start
+    const { kind, projectId: key } = costOf(e)
+    let cost = Math.max(0, end - Math.max(start, covered))
+    covered = Math.max(covered, end)
+    if (kind === 'workshop') {
+      if (dur >= WORKSHOP_FULL_DAY_MINUTES) fullDay = true
+      const extra = Math.max(0, dayLength / 2 - dur)
+      const gone = Math.min(extra, Math.max(0, idleSince(end) - ranOff))
+      ranOff += gone
+      topUp += extra - gone
+      cost += extra - gone
+    }
+    if (cost === 0) continue
+    byProject.set(key, (byProject.get(key) ?? 0) + cost)
+  }
+  return { byProject, fullDay, topUp }
+}
+
+const sum = (minutes: Iterable<number>) => [...minutes].reduce((a, b) => a + b, 0)
+
+/** Estimated minutes of the open tasks planned for a day. */
+const plannedMinutes = (tasks: Task[], date: ISODate) => sum(tasksPlannedOn(tasks, date).filter(isOpen).map((t) => t.estimateMinutes ?? 30))
+
+export interface DayLoad {
+  meetings: number
+  planned: number
+  /** what neither meetings nor planned tasks need */
+  free: number
+  /** what they need beyond the working time */
+  over: number
+}
+
+/**
+ * The capacity line of Today, the TRMNL display and the agent's plan_day: meetings, open planned tasks and
+ * what they leave of the working time. Today counts from now on, any other day as a whole. The week plan's
+ * blocks do not count here; Week and dayCapacity show what is not blocked out yet.
+ * What a short workshop takes beyond its own time fills at most the working time the meetings leave, and is
+ * never the reason for "too much": there is nothing to be done in it.
+ */
+export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, rawSettings: Settings, events: CapacityEvent[], tasks: Task[]): DayLoad {
+  const settings = safeTimes(rawSettings)
+  const from = date === clock.today ? hhmmToMinutes(clock.now) : 0
+  const isWorkDay = settings.workDays.includes(isoWeekday(date))
+  const [start, end] = [hhmmToMinutes(settings.workdayStart), hhmmToMinutes(settings.workdayEnd)]
+  const left = isWorkDay ? Math.max(0, end - Math.max(start, from)) : 0
+  const { byProject, fullDay, topUp } = meetingCost(date, settings, isWorkDay ? end - start : settings.dayCapacityHours * 60, events, from)
+  const held = sum(byProject.values()) - topUp
+  const busy = fullDay ? Math.max(held, left) : held
+  const meetings = busy + Math.min(topUp, Math.max(0, left - busy))
+  const planned = plannedMinutes(tasks, date)
+  return { meetings, planned, free: Math.max(0, left - meetings - planned), over: isWorkDay ? Math.max(0, busy + planned - left) : 0 }
+}
+
 export function dayCapacity(
   date: ISODate,
   rawSettings: Settings,
-  events: CalendarEvent[],
+  events: CapacityEvent[],
   blocks: PlanBlock[],
   tasks: Task[],
 ): DayCapacity {
@@ -158,28 +249,8 @@ export function dayCapacity(
   const isWorkDay = settings.workDays.includes(isoWeekday(date))
   const workMinutes = isWorkDay ? durationMinutes(settings.workdayStart, settings.workdayEnd) : 0
   const dayLength = workMinutes || settings.dayCapacityHours * 60
-  let fullDay = false
-  const windowStart = hhmmToMinutes(settings.budgetStart)
-  const windowEnd = hhmmToMinutes(settings.budgetEnd)
-  // Meeting minutes per project (null = no project), each event clipped to the budget window.
-  const byProject = new Map<string | null, number>()
-  for (const e of eventsOn(events, date).filter(isBlocking)) {
-    if (e.allDay) {
-      fullDay = true
-      continue
-    }
-    // Only the overlap with the budget window counts: evening and early-morning events are free of charge.
-    const dur = Math.max(0, Math.min(hhmmToMinutes(e.end), windowEnd) - Math.max(hhmmToMinutes(e.start), windowStart))
-    if (dur === 0) continue
-    let cost = dur
-    if (e.kind === 'workshop') {
-      if (dur >= WORKSHOP_FULL_DAY_MINUTES) fullDay = true
-      cost = Math.max(dur, dayLength / 2)
-    }
-    const key = e.projectId ?? null
-    byProject.set(key, (byProject.get(key) ?? 0) + cost)
-  }
-  const meetingMinutesRaw = [...byProject.values()].reduce((a, b) => a + b, 0)
+  const { byProject, fullDay } = meetingCost(date, settings, dayLength, events)
+  const meetingMinutesRaw = sum(byProject.values())
   const meetingMinutes = fullDay ? Math.max(meetingMinutesRaw, dayLength) : meetingMinutesRaw
 
   // A block for project X already contains X's meetings that day: the block costs max(block, meetings of X).
@@ -200,9 +271,7 @@ export function dayCapacity(
   const uncoveredRaw = [...byProject.entries()].filter(([pid]) => !pid || !coveredProjects.has(pid)).reduce((sum, [, m]) => sum + m, 0)
   const uncoveredMeetingMinutes = fullDay ? Math.max(uncoveredRaw, dayLength - blockMinutes) : uncoveredRaw
 
-  const plannedTaskMinutes = tasksPlannedOn(tasks, date)
-    .filter(isOpen)
-    .reduce((sum, t) => sum + (t.estimateMinutes ?? 30), 0)
+  const plannedTaskMinutes = plannedMinutes(tasks, date)
   const freeMinutes = Math.max(0, workMinutes - uncoveredMeetingMinutes - blockMinutes)
   const meetingsByProject = [...byProject].map(([projectId, minutes]) => ({ projectId, minutes }))
   return { workMinutes, meetingMinutes, meetingsByProject, uncoveredMeetingMinutes, blockMinutes, absorbedMinutes, plannedTaskMinutes, freeMinutes, isWorkDay, fullDay, blocks: blockInfos }
@@ -211,13 +280,18 @@ export function dayCapacity(
 /** More meetings and blocks than working time: the Week row turns amber, and AI proposals never cause it. */
 export const isOverplanned = (cap: DayCapacity) => cap.isWorkDay && cap.uncoveredMeetingMinutes + cap.blockMinutes > cap.workMinutes
 
-/** Candidates for today's plan, in a sensible order. Tasks in `exclude` (e.g. the leftovers shown above) are left out of every group. */
+/**
+ * Candidates for today's plan, in a sensible order. Tasks in `exclude` (e.g. the leftovers shown above) are
+ * left out of every group. `allTasks`: with the hidden private ones, so that a next action that is only hidden is
+ * not called missing.
+ */
 export function candidatesForDay(
   date: ISODate,
   tasks: Task[],
   blocks: PlanBlock[],
   projects: Project[],
   exclude: ReadonlySet<string> = new Set(),
+  allTasks: Task[] = tasks,
 ): { overdue: Task[]; due: Task[]; fromBlocks: { project: Project; task: Task | undefined }[]; chores: Task[] } {
   const open = tasks.filter((t) => isOpen(t) && t.plannedDate !== date && !exclude.has(t.id))
   const overdue = open.filter((t) => t.dueDate && compareISO(t.dueDate, date) < 0)
@@ -234,12 +308,15 @@ export function candidatesForDay(
       const next = tasks.find((t) => t.projectId === project.id && t.status === 'next' && isOpen(t))
       // Already in today's plan, offered elsewhere or above, or waiting for its day → nothing to suggest for this block.
       if (next && (next.plannedDate === date || exclude.has(next.id) || listed.has(next.id) || waitsForLater(next))) return null
+      if (!next && nextActionOf(allTasks, project.id)) return null
       return { project, task: next }
     })
     .filter((x): x is { project: Project; task: Task | undefined } => x !== null)
+    // Missing next actions are hints, not tasks; keep them after the sorted suggestions.
+    .sort((a, b) => a.task && b.task ? sortForDay(a.task, b.task) : Number(!a.task) - Number(!b.task))
   const chores = open.filter((t) => t.projectId === null && t.status === 'next' && !listed.has(t.id) && !waitsForLater(t))
-  // Within each group the important ones come first (the sort is stable: ties keep their order).
-  return { overdue: overdue.sort(byPriority), due: due.sort(byPriority), fromBlocks, chores: chores.sort(byPriority) }
+  // Use the day's priority and default order within every candidate group.
+  return { overdue: overdue.sort(sortForDay), due: due.sort(sortForDay), fromBlocks, chores: chores.sort(sortForDay) }
 }
 
 const STATUS_RANK = { next: 0, todo: 1, waiting: 2, someday: 3, done: 4 }

@@ -1,8 +1,10 @@
 import { Hono, type Context } from 'hono'
 import { getConnInfo } from '@hono/node-server/conninfo'
 import { createHash, randomBytes } from 'node:crypto'
+import { isIPv6 } from 'node:net'
 import type { DatabaseSync } from 'node:sqlite'
 import { fromProxy } from './guard.ts'
+import { Arming } from './arming.ts'
 
 /**
  * OAuth 2.1 authorization server for the MCP endpoint, as Claude's connectors expect it
@@ -42,16 +44,30 @@ export const CLAUDE_CALLBACKS = ['https://claude.ai/api/mcp/auth_callback', 'htt
 const SCOPE = 'zendo'
 const CODE_TTL_MS = 60_000
 const PENDING_TTL_MS = 10 * 60_000
-/** Hosted owners must explicitly enable a single new connection for this long. */
-export const ARM_TTL_MS = 10 * 60_000
 /** A refresh token presented again within this window is a retry, not theft: refuse it, keep the family. */
 const REUSE_GRACE_MS = 30_000
 /** A registration is followed by sign-in within minutes; clients still without tokens after this are dropped. */
 const IDLE_CLIENT_TTL_MS = 15 * 60_000
-const MAX_IDLE_CLIENTS = 200
+const MAX_IDLE_CLIENTS = 100
+const MAX_REDIRECTS = 10
+const MAX_REDIRECT_LENGTH = 2048
+/** Hosted: registrations per client address and window. Claude registers once per connection attempt. */
+const REGISTER_LIMIT = 20
+const REGISTER_WINDOW_MS = 10 * 60_000
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 const randomToken = () => randomBytes(32).toString('base64url')
+/** Whom an address stands for: an IPv6 connection owns at least a /64, so that network counts, not the single address. */
+function networkOf(address: string): string {
+  if (!isIPv6(address)) return address
+  // URL writes every spelling the same way: lower case, no leading zeros, hexadecimal only
+  const [head, tail] = new URL(`http://[${address.replace(/%.*/, '')}]`).hostname.slice(1, -1).split('::')
+  const mapped = head === '' && /^ffff:([0-9a-f]+):([0-9a-f]+)$/.exec(tail)
+  if (mapped) return mapped.slice(1).flatMap((x) => [parseInt(x, 16) >> 8, parseInt(x, 16) & 255]).join('.')
+  const [left, right] = [head, tail ?? ''].map((x) => x.split(':').filter(Boolean))
+  return [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right].slice(0, 4).join(':')
+}
+
 const isLoopbackHost = (host: string) => host === '127.0.0.1' || host === 'localhost' || host === '[::1]'
 const isLoopbackAddress = (addr: string | undefined) => !!addr && (addr === '::1' || /^(::ffff:)?127\./.test(addr))
 
@@ -122,9 +138,10 @@ interface AuthRequest {
 export class OAuthServer {
   private db: DatabaseSync
   private cfg: Required<Omit<OAuthConfig, 'userHeader' | 'proxySecret' | 'remoteAddress'>> & { userHeader?: string; proxySecret?: string; remoteAddress: (c: Context) => string | undefined }
-  private armed = new Map<string, number>()
+  private arming = new Arming()
   private pending = new Map<string, AuthRequest & { expires: number }>()
   private codes = new Map<string, AuthRequest & { expires: number }>()
+  private registrations = new Map<string, { count: number; until: number }>()
 
   constructor(db: DatabaseSync, cfg: OAuthConfig) {
     this.db = db
@@ -157,19 +174,7 @@ export class OAuthServer {
 
   /** Only signed-in owners can arm the next hosted approval; local loopback needs no arming. */
   arm(user: string): number {
-    const expires = Date.now() + ARM_TTL_MS
-    this.armed.set(user, expires)
-    return expires
-  }
-
-  private armedUntil(user: string): number | null {
-    const expires = this.armed.get(user)
-    if (!expires) return null
-    if (expires <= Date.now()) {
-      this.armed.delete(user)
-      return null
-    }
-    return expires
+    return this.arming.arm(user)
   }
 
   private notArmed(c: Context) {
@@ -221,6 +226,24 @@ export class OAuthServer {
     } catch {
       return false
     }
+  }
+
+  /**
+   * Seconds to wait when this address registered too often, else 0. Registration cannot wait for the owner's
+   * approval (Claude registers first and only then opens the page that asks for it), so it is bounded instead:
+   * one address alone can neither fill the database nor push out a client that is about to sign in.
+   */
+  private registerWait(c: Context): number {
+    if (this.local) return 0
+    // Behind Caddy every connection comes from Caddy; it appends the client's address as the last entry.
+    const forwarded = fromProxy(c.req.raw.headers, this.cfg.proxySecret) ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
+    const address = networkOf(forwarded || this.cfg.remoteAddress(c) || 'unknown')
+    const now = Date.now()
+    for (const [k, v] of this.registrations) if (v.until <= now) this.registrations.delete(k)
+    const seen = this.registrations.get(address) ?? { count: 0, until: now + REGISTER_WINDOW_MS }
+    if (seen.count >= REGISTER_LIMIT) return Math.ceil((seen.until - now) / 1000)
+    this.registrations.set(address, { ...seen, count: seen.count + 1 })
+    return 0
   }
 
   // ---------- storage ----------
@@ -305,10 +328,15 @@ export class OAuthServer {
     )
 
     app.post('/oauth/register', async (c) => {
+      const wait = this.registerWait(c)
+      if (wait) return c.json({ error: 'temporarily_unavailable', error_description: 'too many registrations, try again later' }, 429, { 'Retry-After': String(wait) })
       const body = (await c.req.json().catch(() => null)) as { redirect_uris?: unknown; client_name?: unknown } | null
       const uris = body?.redirect_uris
       if (!Array.isArray(uris) || !uris.length || !uris.every((u) => typeof u === 'string')) {
         return c.json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris required' }, 400)
+      }
+      if (uris.length > MAX_REDIRECTS || (uris as string[]).some((u) => u.length > MAX_REDIRECT_LENGTH)) {
+        return c.json({ error: 'invalid_redirect_uri', error_description: `at most ${MAX_REDIRECTS} redirect_uris of at most ${MAX_REDIRECT_LENGTH} characters` }, 400)
       }
       const bad = (uris as string[]).filter((u) => !this.redirectAllowed(u))
       if (bad.length) return c.json({ error: 'invalid_redirect_uri', error_description: `not allowed: ${bad.join(', ')}` }, 400)
@@ -352,7 +380,7 @@ export class OAuthServer {
       if (!user) {
         return this.page(c, 'Not allowed', this.local ? '<p>Connections can only be approved in a browser on the computer running Zendo.</p>' : '<p>Your account may not approve connections to Zendo.</p>', 403)
       }
-      if (!this.local && this.armedUntil(user) === null) return this.notArmed(c)
+      if (!this.local && this.arming.until(user) === null) return this.notArmed(c)
       const id = randomToken()
       const now = Date.now()
       for (const [k, v] of this.pending) if (v.expires < now) this.pending.delete(k)
@@ -379,11 +407,8 @@ export class OAuthServer {
       if (this.approver(c) !== req.user) return this.page(c, 'Not allowed', '<p>The approval must come from the same signed-in user.</p>', 403)
       const u = new URL(req.redirectUri)
       if (form.decision === 'allow') {
-        if (!this.local) {
-          // Consume the one-time grant only on approval. Concurrent consent pages cannot both succeed.
-          if (this.armedUntil(req.user) === null) return this.notArmed(c)
-          this.armed.delete(req.user)
-        }
+        // Consume the one-time grant only on approval. Concurrent consent pages cannot both succeed.
+        if (!this.local && !this.arming.consume(req.user)) return this.notArmed(c)
         const code = randomToken()
         this.codes.set(sha256(code), { ...req, expires: Date.now() + CODE_TTL_MS })
         u.searchParams.set('code', code)
@@ -448,8 +473,8 @@ export class OAuthServer {
     app.get('/connections', (c) => {
       const user = who(c)
       if (!user) return c.json({ error: 'forbidden' }, 403)
-      return c.json({ connections: this.connections(), resource: this.resource,
-        armRequired: !this.local, armedUntil: this.local ? null : this.armedUntil(user) ? new Date(this.armedUntil(user)!).toISOString() : null })
+      const until = this.arming.until(user)
+      return c.json({ connections: this.connections(), resource: this.resource, armRequired: !this.local, armedUntil: until === null ? null : new Date(until).toISOString() })
     })
     app.post('/arm', (c) => {
       const user = who(c)

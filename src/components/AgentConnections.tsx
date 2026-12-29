@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from '@/sync/api'
 import { useLocale } from '@/components/TaskBits'
@@ -30,25 +30,28 @@ export function AgentConnections() {
   const [armedUntil, setArmedUntil] = useState<string | null>(null)
   const [arming, setArming] = useState(false)
   const [error, setError] = useState('')
-  const load = () =>
-    api<AgentState>('/api/mcp/connections')
-      .then((r) => {
-        setList(r.connections)
-        setResource(r.resource)
-        setArmRequired(r.armRequired)
-        setArmedUntil(r.armedUntil)
-        setError('')
-      })
-      .catch((e: Error) => {
-        if (e.message === 'not_found') setList(null)
-        else {
-          setList((l) => l ?? [])
-          setError(t('settings.agentsError', { error: e.message }))
-        }
-      })
+  const load = useCallback(
+    () =>
+      api<AgentState>('/api/mcp/connections')
+        .then((r) => {
+          setList(r.connections)
+          setResource(r.resource)
+          setArmRequired(r.armRequired)
+          setArmedUntil(r.armedUntil)
+          setError('')
+        })
+        .catch((e: Error) => {
+          if (e.message === 'not_found') setList(null)
+          else {
+            setList((l) => l ?? [])
+            setError(t('settings.agentsError', { error: e.message }))
+          }
+        }),
+    [t],
+  )
   useEffect(() => {
     void load()
-  }, [])
+  }, [load])
   const fmt = (iso: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso))
   const arm = async () => {
     setArming(true)

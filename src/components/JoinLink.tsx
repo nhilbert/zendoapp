@@ -30,7 +30,7 @@ export function JoinLink({ event, className, iconOnPhone }: { event: Pick<Visibl
       onClick={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-accent-soft text-[11px] font-medium leading-none text-accent transition-colors hover:bg-accent hover:text-accent-ink',
+        'hit inline-flex shrink-0 items-center justify-center gap-1 rounded-full bg-accent-soft text-[11px] font-medium leading-none text-accent transition-colors hover:bg-accent hover:text-accent-ink',
         iconOnPhone ? 'h-6 w-6 md:h-5 md:w-auto md:px-2' : 'h-5 px-2',
         className,
       )}

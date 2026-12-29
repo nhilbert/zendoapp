@@ -32,7 +32,7 @@ npm run dev          # development: UI on http://127.0.0.1:5173 + server (API, d
 npm run build && npm start   # everyday use: one process serving everything on http://127.0.0.1:5174
 ```
 
-Other scripts: `npm run server` (server only), `npm run mcp` (MCP server over stdio, [docs/mcp.md](docs/mcp.md)), `npm run web` (UI only, browser-only data), `npm run calendar:check` (verify the Microsoft 365 registration), `npm test`, `npm run typecheck`, `npm run hooks:install` (pre-commit guard against committing private files).
+Other scripts: `npm run server` (server only), `npm run mcp` (MCP server over stdio, [docs/mcp.md](docs/mcp.md)), `npm run web` (UI only, browser-only data), `npm run calendar:check` (verify the Microsoft 365 registration), `npm test`, `npm run typecheck`, `npm run hooks:install` (pre-commit guard against committing private files and secrets; `npm install` in a git checkout turns it on by itself unless another hooks folder is set).
 
 Quick capture from anywhere on this machine (CLI, scripts, a bookmarklet):
 
