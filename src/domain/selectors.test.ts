@@ -335,6 +335,17 @@ describe('dayLoad: what is left of the day', () => {
       last = free
     }
   })
+  it('what a short workshop takes beyond its own time never makes the day too full', () => {
+    const workshop = [ev({ kind: 'workshop', start: '15:00', end: '17:00' })]
+    expect(load('08:00', workshop)).toEqual({ meetings: 300, planned: 0, free: 300, over: 0 })
+    expect(load('14:00', workshop)).toEqual({ meetings: 240, planned: 0, free: 0, over: 0 })
+    expect(load('15:00', workshop)).toEqual({ meetings: 180, planned: 0, free: 0, over: 0 })
+    expect(load('17:00', workshop)).toEqual({ meetings: 60, planned: 0, free: 0, over: 0 })
+    expect(load('18:10', workshop)).toEqual({ meetings: 0, planned: 0, free: 0, over: 0 })
+    // only what really has to be done counts as too much
+    expect(load('15:00', workshop, [task({ estimateMinutes: 60 })])).toMatchObject({ free: 0, over: 0 })
+    expect(load('15:00', workshop, [task({ estimateMinutes: 90 })])).toMatchObject({ free: 0, over: 30 })
+  })
   it('a masked private meeting costs the same', () => {
     const workshop = ev({ kind: 'workshop', start: '09:00', end: '10:00', private: true })
     for (const now of ['07:00', '09:30', '11:00']) expect(load(now, [maskEvent(workshop, 'privat')])).toEqual(load(now, [workshop]))
