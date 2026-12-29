@@ -1,5 +1,6 @@
 # Zendo server + built UI in one container (amd64 and arm64).
-# Data lives in /data (mount a volume); configuration comes from the environment, see .env.example.
+# Data lives in /data (mount a volume); configuration comes from the environment, see .env.example. It listens beyond
+# the container, so it starts only with ZENDO_PUBLIC_URL, ZENDO_OAUTH_USERS and ZENDO_PROXY_SECRET (server/config.ts).
 FROM node:24-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./

@@ -18,8 +18,17 @@ import { aiRoutes, resolveAi, type AiProviderName } from './ai.ts'
 import { mcpRoutes } from './mcp.ts'
 import { OAuthServer } from './oauth.ts'
 import { TrmnlService } from './trmnl.ts'
+import { checkStart, list } from './config.ts'
 
 if (existsSync('.env')) process.loadEnvFile('.env')
+
+// Reachable for others, Zendo starts only with a complete setup (server/config.ts) – before the data is opened.
+const start = checkStart(process.env)
+for (const w of start.warnings) console.warn(w)
+if (start.refuse) {
+  console.error(start.refuse)
+  process.exit(1)
+}
 
 const PORT = Number(process.env.ZENDO_PORT || 5174)
 const HOST = process.env.ZENDO_HOST || '127.0.0.1'
@@ -58,13 +67,12 @@ const ai = resolveAi({
 })
 // MCP endpoint for AI agents at /mcp: with a static token and/or OAuth for Claude's connectors (docs/mcp.md).
 const MCP_TOKEN = process.env.ZENDO_MCP_TOKEN?.trim() || undefined
-const list = (v?: string) => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
 const OAUTH_USERS = list(process.env.ZENDO_OAUTH_USERS)
 const PROXY_SECRET = process.env.ZENDO_PROXY_SECRET?.trim() || undefined
-if (PUBLIC_URL && !PROXY_SECRET) console.warn('ZENDO_PROXY_SECRET is not set: signed-in e-mail headers rely entirely on proxy and network isolation. See docs/mcp.md.')
 let oauth: OAuthServer | undefined
 if (process.env.ZENDO_MCP_OAUTH === '1') {
-  // Hosted, only users named in ZENDO_OAUTH_USERS (checked by the login proxy) may approve; never fall back to "anyone".
+  // Hosted, only users named in ZENDO_OAUTH_USERS (checked by the login proxy) may approve; never fall back to
+  // "anyone", also with ZENDO_ALLOW_INSECURE=1.
   if (PUBLIC_URL && !OAUTH_USERS.length) console.error('ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS when ZENDO_PUBLIC_URL is set – OAuth stays off.')
   else
     oauth = new OAuthServer(db, {
@@ -92,7 +100,6 @@ const hasUi = existsSync(path.join(DIST, 'index.html'))
 // Hosted, the API answers only the users the login proxy lets in (ZENDO_OAUTH_USERS), plus inbox captures with the token.
 const USER_HEADER = process.env.ZENDO_OAUTH_USER_HEADER?.trim().toLowerCase() || 'x-auth-request-email'
 const access = PUBLIC_URL ? { users: OAUTH_USERS.map((u) => u.toLowerCase()), userHeader: USER_HEADER, captureToken: process.env.ZENDO_CAPTURE_TOKEN?.trim() || undefined, proxySecret: PROXY_SECRET } : undefined
-if (PUBLIC_URL && !OAUTH_USERS.length) console.error('ZENDO_PUBLIC_URL is set without ZENDO_OAUTH_USERS: the API trusts the login proxy alone. Set ZENDO_OAUTH_USERS.')
 const app = createApp({ repo, backups, calendar: calendar.routes, ai: aiRoutes(repo, ai), mcp, oauth: oauth && { routes: oauth.routes(), admin: oauth.adminRoutes() }, trmnl: trmnl?.routes(), staticDir: hasUi ? DIST : undefined, publicUrl: PUBLIC_URL, access })
 
 const server = serve({ fetch: app.fetch, hostname: HOST, port: PORT }, () => {

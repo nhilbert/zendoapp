@@ -42,6 +42,7 @@ Prerequisites: Zendo is hosted behind Caddy and oauth2-proxy as in [architecture
    ```bash
    ZENDO_MCP_OAUTH=1
    ZENDO_OAUTH_USERS=you@example.com   # the address you sign in with at the proxy
+   ZENDO_PROXY_SECRET=…                # the same value as in Caddy, see Hosting
    TZ=Europe/Berlin                    # "today" for the plan tools
    ```
 
@@ -105,9 +106,11 @@ The consent page must stay behind the login. Discovery, registration, token exch
 
 oauth2-proxy must return the e-mail of the signed-in user: start it with `--set-xauthrequest=true` (config file: `set_xauthrequest = true`).
 
-**Optional proxy-secret hardening (recommended when hosted):** Generate a 32-byte secret (`openssl rand -hex 32`) and configure the **same** `ZENDO_PROXY_SECRET` in Zendo and Caddy. The Caddy upstream must **overwrite** `X-Zendo-Proxy-Secret`, not accept a value supplied by an external client. With the secret set in Zendo, API calls and the human OAuth/TRMNL approval pages reject any request that does not carry it (403). MCP token requests and metadata remain governed by their own OAuth checks. This is defense in depth; do not publish Zendo's container port.
+**Proxy secret (required when hosted):** Generate a 32-byte secret (`openssl rand -hex 32`) and configure the **same** `ZENDO_PROXY_SECRET` in Zendo and Caddy. The Caddy upstream must **overwrite** `X-Zendo-Proxy-Secret`, not accept a value supplied by an external client. API calls and the human OAuth/TRMNL approval pages reject any request that does not carry it (403). MCP token requests and metadata remain governed by their own OAuth checks. It comes on top of the closed port; do not publish Zendo's container port.
 
-**Safe rollout:** (1) Keep the application unchanged; configure the secret in Caddy and the two upstream `header_up` directives, then validate/reload Caddy. (2) Confirm normal login and MCP flows. (3) Set `ZENDO_PROXY_SECRET` on Zendo and restart only Zendo. (4) Recheck UI/API, OAuth approval, and optional TRMNL installation. If you must roll back, remove the value from Zendo first; leave Caddy's header until the application no longer requires it. Calls that bypass Caddy, including direct container-to-container API calls, will be rejected once enabled.
+**Zendo starts only with a complete setup.** When `ZENDO_PUBLIC_URL` is set or `ZENDO_HOST` is not a loopback address (the Dockerfile sets `0.0.0.0`), the server refuses to start unless `ZENDO_PUBLIC_URL`, `ZENDO_OAUTH_USERS` and `ZENDO_PROXY_SECRET` are all set, and unless `ZENDO_PROXY_SECRET`, `ZENDO_MCP_TOKEN` and `ZENDO_CAPTURE_TOKEN` (where used) have at least 32 characters. The log lists exactly what is missing. **Before updating** a running installation, check these values; a container that refuses to start leaves the data untouched. `ZENDO_ALLOW_INSECURE=1` starts it anyway, with a warning, for a closed test network only (e.g. trying the image with `docker run -p 127.0.0.1:5174:5174 -e ZENDO_ALLOW_INSECURE=1 …`).
+
+**Safe rollout:** (1) Keep the application unchanged; configure the secret in Caddy and the two upstream `header_up` directives, then validate/reload Caddy. (2) Confirm normal login and MCP flows. (3) Set `ZENDO_PROXY_SECRET` on Zendo and restart only Zendo. (4) Recheck UI/API, OAuth approval, and optional TRMNL installation. To change the secret later, set the new value in Caddy and Zendo and reload/restart both right after each other; in between, API calls get 403 and browsers keep their changes until it works again. Calls that bypass Caddy, including direct container-to-container API calls, are rejected.
 
 Caddyfile of the Zendo host (adapt names and ports; keep your existing sign-in redirect handling in the second block):
 
@@ -142,7 +145,7 @@ Checklist after deploying:
 - `curl https://zendo.example.com/.well-known/oauth-authorization-server` → JSON, no redirect to Microsoft.
 - `curl -i -H 'X-Auth-Request-Email: you@example.com' 'https://zendo.example.com/oauth/authorize?client_id=x'` → the proxy's answer (redirect to the Microsoft sign-in or `401`), **not** Zendo's "Unknown client" page. If you get a Zendo page, the consent route is outside the login and the header can be forged – fix the Caddyfile before enabling OAuth.
 - The Zendo container publishes no port: it must be reachable only through Caddy (`docker ps` shows no `0.0.0.0:5174->`).
-- With `ZENDO_PROXY_SECRET` enabled, direct requests to the container's `/api/state` or `/oauth/authorize` with a forged `X-Auth-Request-Email` but **without** `X-Zendo-Proxy-Secret` must get 403. Do not put the secret into curl commands, browser code, logs, or the repository.
+- Direct requests to the container's `/api/state` or `/oauth/authorize` with a forged `X-Auth-Request-Email` but **without** `X-Zendo-Proxy-Secret` must get 403. Do not put the secret into curl commands, browser code, logs, or the repository.
 - If Entra conditional access or a firewall restricts by IP: Claude's requests come from `160.79.104.0/21`.
 
 ## Configuration
@@ -152,9 +155,10 @@ Checklist after deploying:
 | `ZENDO_MCP_OAUTH` | off | `1` enables OAuth and `/mcp`. Hosted it requires `ZENDO_OAUTH_USERS`, otherwise it stays off (logged). |
 | `ZENDO_OAUTH_USERS` | – | Comma-separated e-mail addresses that may approve connections (case-insensitive). Empty = local mode. |
 | `ZENDO_OAUTH_USER_HEADER` | `x-auth-request-email` | Header carrying the signed-in e-mail from the login proxy. |
-| `ZENDO_PROXY_SECRET` | – | Optional shared Caddy-to-Zendo secret. When set, `/api/*` and the human OAuth/TRMNL approval routes require the trusted upstream header; for safe rollout configure Caddy first. |
+| `ZENDO_PROXY_SECRET` | – | Shared Caddy-to-Zendo secret, at least 32 characters; required when hosted. `/api/*` and the human OAuth/TRMNL approval routes accept only requests carrying it; configure Caddy first. |
+| `ZENDO_ALLOW_INSECURE` | off | `1`: start although the server is reachable from outside and the setup is incomplete. Closed test networks only. |
 | `ZENDO_OAUTH_REDIRECTS` | – | Extra redirect URIs clients may register, comma-separated. Claude's callbacks and loopback are always allowed. |
-| `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. |
+| `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. Hosted at least 32 characters. |
 | `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments show as "private". Applies to all connections. |
 | `ZENDO_PUBLIC_URL` | – | Public origin; becomes the OAuth issuer and the resource `…/mcp`. Must be exactly the URL entered in Claude. |
 | `TZ` | system (UTC in the container) | Local date used for "today". Set `Europe/Berlin`. |
@@ -242,7 +246,7 @@ The server also sends the agent short instructions on connect: capture uncertain
 | Asset / path | Protection |
 |---|---|
 | Web UI and `/api/*` | Login proxy (Microsoft Entra ID, MFA) plus the `x-zendo` header check |
-| Approving an agent (`/oauth/authorize`) | Login proxy **and** `ZENDO_OAUTH_USERS`, plus `ZENDO_PROXY_SECRET` when configured; locally: loopback socket and Host |
+| Approving an agent (`/oauth/authorize`) | Login proxy **and** `ZENDO_OAUTH_USERS`, plus `ZENDO_PROXY_SECRET`; locally: loopback socket and Host |
 | Calling tools (`/mcp`) | Bearer access token issued after your approval (or the static token) |
 | Obtaining tokens (`/oauth/token`) | Registered client + single-use 60-second code + S256 PKCE verifier, or a valid refresh token |
 | Stored credentials | Only SHA-256 hashes of tokens in `oauth_tokens`; no client secrets exist |
@@ -287,7 +291,8 @@ What neither protects against:
 | Consent page says "Start the connection in Zendo first" | The single-use approval window expired or was not opened | In Settings → AI agents press **Connect an agent** and restart the OAuth sign-in from Claude |
 | Consent page says "Your account may not approve connections" | E-mail not in `ZENDO_OAUTH_USERS`, or the proxy does not pass it | Check the address; `--set-xauthrequest=true`; `copy_headers X-Auth-Request-Email` |
 | Consent page says "only … on the computer running Zendo" while hosted | `ZENDO_PUBLIC_URL` not set, so Zendo runs in local mode | Set `ZENDO_PUBLIC_URL` and `ZENDO_OAUTH_USERS` |
-| Log: `ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS …` | Hosted without an allow-list; OAuth stays off on purpose | Set `ZENDO_OAUTH_USERS` |
+| The container restarts again and again, log: `Zendo does not start: …` | Hosted with an incomplete setup or a token under 32 characters | Set what the log lists, the proxy secret in Caddy first ([Hosting](#hosting-behind-caddy-and-oauth2-proxy)) |
+| Log: `ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS …` | Hosted with `ZENDO_ALLOW_INSECURE=1` and without an allow-list; OAuth stays off on purpose | Set `ZENDO_OAUTH_USERS` |
 | "Invalid redirect" on the consent page | The client registered a redirect URI that is not Claude's or loopback | Add it to `ZENDO_OAUTH_REDIRECTS` if you trust that client |
 | Claude reports `invalid_target` | The URL entered in Claude differs from `ZENDO_PUBLIC_URL` + `/mcp` (other host, `http`, trailing path) | Enter exactly `https://<ZENDO_PUBLIC_URL host>/mcp` |
 | Connector worked, now asks to sign in again | Refresh token expired (30 days unused), was revoked in Settings, or replayed | Reconnect; if you did not disconnect it, look at who else might hold the token |
