@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite'
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, unlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs'
 import path from 'node:path'
 import { getMeta, setMeta } from './db.ts'
 
@@ -26,7 +26,7 @@ export function isUsableCopy(file: string): boolean {
  */
 export function writeCopy(db: DatabaseSync, target: string): void {
   mkdirSync(path.dirname(target), { recursive: true })
-  const tmp = `${target}.tmp`
+  const tmp = `${target}.${process.pid}.tmp` // two processes may be writing the same copy (both update the database at start)
   rmSync(tmp, { force: true })
   try {
     db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`)
@@ -44,7 +44,7 @@ function rotate(dir: string, pattern: RegExp, keep: number): void {
     .filter((f) => pattern.test(f))
     .sort()
     .slice(0, -keep)
-  for (const f of old) unlinkSync(path.join(dir, f))
+  for (const f of old) rmSync(path.join(dir, f), { force: true }) // another process may have been faster
 }
 
 /** One checked copy of the database per day in <dir>/zendo-YYYY-MM-DD.db; keeps the newest `keep`. Null: today's exists. */

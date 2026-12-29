@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { Backups, backupDaily, isUsableCopy, safetyCopy } from './backup.ts'
+import { Backups, backupDaily, isUsableCopy, safetyCopy, writeCopy } from './backup.ts'
 import { openDb, transaction } from './db.ts'
 import { Repo } from './repo.ts'
 import { createApp } from './app.ts'
@@ -102,17 +102,78 @@ describe('copy before everything is replaced', () => {
   })
 })
 
+/** The files as a hard stop leaves them, with the last writes only in the write-ahead log. */
+function hardStop(file: string): string {
+  const dir = mkdtempSync(path.join(tmpdir(), 'zendo-stopped-'))
+  for (const end of ['', '-wal']) copyFileSync(file + end, path.join(dir, `zendo.db${end}`))
+  return path.join(dir, 'zendo.db')
+}
+const restore = (source: string, dir: string): string =>
+  execFileSync(process.execPath, ['--no-warnings', 'scripts/restore.mjs', source], { env: { ...process.env, ZENDO_DATA_DIR: dir, ZENDO_PORT: '1' }, encoding: 'utf8', stdio: 'pipe' })
+const failure = (fn: () => unknown): string => {
+  try {
+    fn()
+  } catch (err) {
+    return String((err as { stderr?: string }).stderr)
+  }
+  return ''
+}
+
 it('restore.mjs puts a backup in place although the old database left its write-ahead log behind', () => {
   const s = setup()
   backupDaily(s.db, s.file, s.backups)
   for (let i = 0; i < 50; i++) s.repo.addInboxItem(`later ${i}`)
-  // s.db stays open: -wal and -shm exist, as after a hard stop
-  expect(existsSync(`${s.file}-wal`)).toBe(true)
-  execFileSync(process.execPath, ['--no-warnings', 'scripts/restore.mjs', path.join(s.backups, today)], { env: { ...process.env, ZENDO_DATA_DIR: s.dir, ZENDO_PORT: '1' } })
-  const restored = openDb(s.file)
+  const stopped = hardStop(s.file)
+  const before = readFileSync(stopped)
+  const wal = readFileSync(`${stopped}-wal`)
+  restore(path.join(s.backups, today), path.dirname(stopped))
+  const kept = path.join(path.dirname(stopped), readdirSync(path.dirname(stopped)).find((f) => f.startsWith('before-restore-'))!)
+  expect(readFileSync(path.join(kept, 'zendo.db')).equals(before)).toBe(true) // looking whether it is in use changes nothing
+  expect(readFileSync(path.join(kept, 'zendo.db-wal')).equals(wal)).toBe(true)
+  const restored = openDb(stopped)
   expect(restored.prepare('PRAGMA integrity_check').get()).toEqual({ integrity_check: 'ok' })
   expect(new Repo(restored).loadState()).toMatchObject({ inbox: [], tasks: [{ id: 't', title: 'x' }] })
-  expect(readdirSync(s.dir).some((f) => f.startsWith('before-restore-'))).toBe(true)
+})
+
+it('restore.mjs takes along what a copied database still has in its write-ahead log', () => {
+  const s = setup()
+  for (let i = 0; i < 50; i++) s.repo.addInboxItem(`late ${i}`)
+  const copy = hardStop(s.file)
+  const target = mkdtempSync(path.join(tmpdir(), 'zendo-restore-'))
+  expect(restore(copy, target)).toContain('50 inbox items')
+  const restored = openDb(path.join(target, 'zendo.db'))
+  expect(new Repo(restored).loadState().inbox).toHaveLength(50)
+  expect(existsSync(`${copy}-wal`)).toBe(true) // the source stays as it is
+})
+
+it('restore.mjs leaves a database alone that another program has open', () => {
+  const s = setup()
+  backupDaily(s.db, s.file, s.backups)
+  s.repo.addInboxItem('still writing')
+  const message = failure(() => restore(path.join(s.backups, today), s.dir))
+  expect(message).toContain('open in another program')
+  expect(readdirSync(s.dir).filter((f) => f.startsWith('before-restore-') || f.includes('restoring'))).toEqual([])
+  s.repo.addInboxItem('goes on')
+  expect(s.repo.loadState().inbox).toHaveLength(2)
+})
+
+it('restore.mjs replaces a database that is damaged', () => {
+  const s = setup()
+  backupDaily(s.db, s.file, s.backups)
+  const dir = mkdtempSync(path.join(tmpdir(), 'zendo-restore-'))
+  writeFileSync(path.join(dir, 'zendo.db'), 'x'.repeat(9000))
+  restore(path.join(s.backups, today), dir)
+  expect(new Repo(openDb(path.join(dir, 'zendo.db'))).loadState().tasks).toHaveLength(1)
+})
+
+it('two processes can write a copy under the same name at the same time', () => {
+  const s = setup()
+  const target = path.join(s.backups, 'zendo-before-upgrade-1.db')
+  mkdirSync(s.backups, { recursive: true })
+  writeFileSync(`${target}.tmp`, 'half of the copy another process is writing')
+  writeCopy(s.db, target)
+  expect(isUsableCopy(target)).toBe(true)
+  expect(readFileSync(`${target}.tmp`, 'utf8')).toContain('half of the copy')
 })
 
 it('a failed transaction leaves nothing behind and reports the original error', () => {
