@@ -226,7 +226,7 @@ Calendar events are read-only: they come from Outlook and appear in `plan_day`, 
 
 The tools share their rules with the app (`src/domain/taskRules.ts`, `src/domain/selectors.ts`):
 
-- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent.
+- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent. Moving a task into a project that has a `next` task makes the moved one `todo`, unless the call sets `status`.
 - Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again.
 - No new tasks in, and no moving tasks into, archived projects.
 - Blocks only for `active` projects; sizes ¼, ½, ¾ or 1 day.

@@ -16,7 +16,7 @@ import type {
 import { DEFAULT_SETTINGS } from '@/domain/types'
 import { buildSampleData } from '@/domain/sample'
 import { todayISO } from '@/domain/dates'
-import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '@/domain/taskRules'
+import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSingleNext } from '@/domain/taskRules'
 import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
 
@@ -189,7 +189,10 @@ export const useStore = create<State>()(
       },
       updateTask: (id, patch) =>
         set((s) => {
-          let tasks = s.tasks.map((t) => (t.id === id ? { ...t, ...patch, updatedAt: now() } : t))
+          const target = s.tasks.find((t) => t.id === id)
+          if (!target) return {}
+          const status = patch.status ?? (patch.projectId === undefined ? target.status : statusInProject(s.tasks, target, patch.projectId))
+          let tasks = s.tasks.map((t) => (t.id === id ? { ...t, ...patch, status, updatedAt: now() } : t))
           const updated = tasks.find((t) => t.id === id)
           if (updated && updated.status === 'next') tasks = withSingleNext(tasks, id, updated.projectId)
           return { tasks }

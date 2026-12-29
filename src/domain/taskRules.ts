@@ -61,6 +61,15 @@ export function uncomplete(tasks: Task[], target: Task, status?: TaskStatus): Ta
   return result
 }
 
+/**
+ * The status a task gets when it moves to another project: assigning is filing, not promoting, so a
+ * project that has an open next action keeps it and the task becomes a to-do. Otherwise unchanged.
+ */
+export function statusInProject(tasks: Task[], task: Task, projectId: string | null): TaskStatus {
+  if (task.status !== 'next' || !projectId || projectId === task.projectId) return task.status
+  return tasks.some((t) => t.id !== task.id && t.projectId === projectId && t.status === 'next') ? 'todo' : task.status
+}
+
 /** Enforce: at most one task with status "next" per project. */
 export function withSingleNext(tasks: Task[], promotedId: string, projectId: string | null): Task[] {
   if (projectId === null) return tasks

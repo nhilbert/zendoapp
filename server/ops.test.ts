@@ -129,6 +129,18 @@ describe('Ops', () => {
 })
 
 describe('Ops review fixes', () => {
+  it('files a task into a project without replacing its next action, unless the agent asks for it', () => {
+    const { repo, ops } = setup()
+    ops.projectCreate({ name: 'Work', nextAction: 'Step' })
+    const chore = ops.taskCreate({ title: 'Chore', status: 'next' }) as { id: string }
+    const status = (title: string) => tasks(repo).find((t) => t.title === title)!.status
+    ops.taskUpdate(chore.id, { project: 'Work' })
+    expect([status('Step'), status('Chore')]).toEqual(['next', 'todo'])
+    ops.taskUpdate(chore.id, { project: null, status: 'next' })
+    ops.taskUpdate(chore.id, { project: 'Work', status: 'next' })
+    expect([status('Step'), status('Chore')]).toEqual(['todo', 'next'])
+  })
+
   it('demotes a hidden private next action when the agent sets a new one', () => {
     const { repo, ops } = setup()
     ops.projectCreate({ name: 'Work' })

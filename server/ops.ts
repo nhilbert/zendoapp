@@ -40,7 +40,7 @@ import {
   visibleBlocks,
 } from '../src/domain/selectors.ts'
 import { splitCapture, withOriginal } from '../src/domain/capture.ts'
-import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
+import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
  * Zendo operations for agents (the MCP tools): reads and writes on the server database with the
@@ -432,11 +432,13 @@ export class Ops {
     if (input.project !== undefined) {
       changed.projectId = input.project === null ? null : this.project(d, input.project).id
       if (changed.projectId !== target.projectId) this.assertWorkable(d, changed.projectId)
+      // a next action hidden from the agent counts as well, as in the app
+      changed.status = statusInProject([...d.tasks, ...d.hidden.tasks], target, changed.projectId)
     }
     this.applyFields(changed, input)
     let tasks = d.tasks.map((t) => (t.id === id ? changed : t))
     const status = input.status
-    if (status && status !== target.status) {
+    if (status && status !== changed.status) {
       if (status === 'done') tasks = completeWithRecurrence(tasks, changed)
       else if (target.status === 'done') tasks = uncomplete(tasks, changed, status)
       else tasks = tasks.map((t) => (t.id === id ? { ...changed, status, order: Date.now() } : t))

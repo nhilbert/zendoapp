@@ -39,6 +39,21 @@ describe('next-action invariant', () => {
   })
 })
 
+describe('assigning a task to a project', () => {
+  it('keeps the project\'s next action; the assigned task becomes a to-do', () => {
+    const s = useStore.getState()
+    const p = s.addProject({ name: 'P' })
+    const next = s.addTask({ title: 'next', projectId: p.id, status: 'next' })
+    const chore = s.addTask({ title: 'chore', status: 'next' })
+    s.updateTask(chore.id, { projectId: p.id })
+    const status = (id: string) => useStore.getState().tasks.find((t) => t.id === id)!.status
+    expect([status(next.id), status(chore.id)]).toEqual(['next', 'todo'])
+    // editing the next action itself does not change anything
+    s.updateTask(next.id, { projectId: p.id, title: 'next step' })
+    expect(status(next.id)).toBe('next')
+  })
+})
+
 describe('recurring chores', () => {
   it('spawns the next occurrence in the future when completed', () => {
     const s = useStore.getState()

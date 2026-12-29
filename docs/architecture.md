@@ -93,7 +93,7 @@ Implemented in `src/domain/types.ts`; the SQLite schema mirrors it one table per
 - **settings** (key, value)
 
 Invariants (enforced in the store today, in the server tomorrow):
-1. At most one task with status `next` per project (`projectId !== null`). Promoting demotes the previous one to `todo`.
+1. At most one task with status `next` per project (`projectId !== null`). Promoting demotes the previous one to `todo`; a `next` task assigned to a project that has one becomes `todo` (`statusInProject`).
 2. Every active project *should* have one `next` task; the UI surfaces violations (projects list, Today, reviews) but never blocks.
 3. `dueDate` and `plannedDate` are independent; `plannedStart` requires `plannedDate`.
 4. Completed tasks keep their dates; reviews read `completedAt` in local time.
