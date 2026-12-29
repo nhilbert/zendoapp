@@ -6,11 +6,13 @@
  * Checks the backup, moves the current zendo.db together with its -wal and -shm files to
  * <data>/before-restore-<time>/ and copies the backup in. Never replace zendo.db alone by hand: SQLite would
  * replay the old write-ahead log into the restored file and corrupt it.
- * ZENDO_DATA_DIR names the data folder (default: data). In the container: docs/architecture.md, section 11.
+ * The data folder and the port are the server's own (server/config.ts): ZENDO_DATA_DIR and ZENDO_PORT from the
+ * environment or .env, else data/ next to the program. In the container: docs/architecture.md, section 11.
  */
 import { DatabaseSync } from 'node:sqlite'
 import { copyFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
 import path from 'node:path'
+import { dataDir, loadEnv } from '../server/config.ts'
 
 const fail = (msg) => {
   console.error(msg)
@@ -20,8 +22,10 @@ const source = process.argv[2]
 if (!source) fail('Usage: node scripts/restore.mjs <backup.db>')
 if (!existsSync(source)) fail(`Not found: ${source}`)
 
-const dataDir = process.env.ZENDO_DATA_DIR || 'data'
-const target = path.join(dataDir, 'zendo.db')
+loadEnv()
+const dir = path.resolve(dataDir(process.env))
+const target = path.join(dir, 'zendo.db')
+console.log(`Database: ${target}`)
 if (path.resolve(source) === path.resolve(target)) fail('That is the current database, not a backup.')
 
 const port = process.env.ZENDO_PORT || 5174
@@ -44,14 +48,14 @@ try {
   fail(`This backup cannot be used: ${err.message}`)
 }
 
-mkdirSync(dataDir, { recursive: true })
+mkdirSync(dir, { recursive: true })
 const incoming = `${target}.restoring`
 copyFileSync(source, incoming)
 check(incoming)
 
 const files = ['', '-wal', '-shm'].map((s) => target + s).filter((f) => existsSync(f))
 if (files.length) {
-  const kept = path.join(dataDir, `before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`)
+  const kept = path.join(dir, `before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`)
   mkdirSync(kept)
   for (const f of files) renameSync(f, path.join(kept, path.basename(f)))
   console.log(`The previous database is in ${kept}`)

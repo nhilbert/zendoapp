@@ -115,6 +115,23 @@ it('restore.mjs puts a backup in place although the old database left its write-
   expect(readdirSync(s.dir).some((f) => f.startsWith('before-restore-'))).toBe(true)
 })
 
+it('restore.mjs restores where the server reads: the data folder named in .env, whatever folder it is started from', () => {
+  const s = setup()
+  backupDaily(s.db, s.file, s.backups)
+  s.repo.addInboxItem('later')
+  s.db.close()
+  const elsewhere = mkdtempSync(path.join(tmpdir(), 'zendo-elsewhere-'))
+  const envFile = path.join(elsewhere, 'zendo.env')
+  writeFileSync(envFile, `ZENDO_DATA_DIR=${s.dir}\nZENDO_PORT=1\n`)
+  const env: NodeJS.ProcessEnv = { ...process.env, ZENDO_ENV_FILE: envFile }
+  delete env.ZENDO_DATA_DIR
+  delete env.ZENDO_PORT
+  const said = execFileSync(process.execPath, ['--no-warnings', path.resolve('scripts/restore.mjs'), path.join(s.backups, today)], { env, cwd: elsewhere, encoding: 'utf8' })
+  expect(said).toContain(s.file)
+  expect(readdirSync(elsewhere)).toEqual(['zendo.env'])
+  expect(new Repo(openDb(s.file)).loadState().inbox).toEqual([])
+})
+
 it('a failed transaction leaves nothing behind and reports the original error', () => {
   const db = openDb(':memory:')
   const repo = new Repo(db)
