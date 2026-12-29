@@ -19,6 +19,7 @@ import { todayISO } from '@/domain/dates'
 import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '@/domain/taskRules'
 import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
+import { reviewId } from '@/domain/snapshot'
 
 export { STORE_VERSION, migratePersisted }
 import { compareProjects, projectGroup, urgencyComparator } from '@/domain/selectors'
@@ -305,7 +306,7 @@ export const useStore = create<State>()(
           if (existing) {
             return { reviews: s.reviews.map((r) => (r.id === existing.id ? { ...r, notes, updatedAt: now() } : r)) }
           }
-          return { reviews: [...s.reviews, { id: uid(), kind, date, notes, updatedAt: now() }] }
+          return { reviews: [...s.reviews, { id: reviewId(kind, date), kind, date, notes, updatedAt: now() }] }
         }),
 
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),

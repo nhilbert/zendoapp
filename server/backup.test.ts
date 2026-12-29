@@ -70,7 +70,7 @@ describe('copy before everything is replaced', () => {
     expect(s.repo.loadState().tasks).toEqual([])
     const [copy] = readdirSync(s.backups)
     expect(copy).toMatch(/^zendo-before-replace-/)
-    expect(new Repo(openDb(path.join(s.backups, copy))).loadState().tasks).toEqual([{ id: 't', title: 'x' }])
+    expect(new Repo(openDb(path.join(s.backups, copy))).loadState().tasks).toEqual([expect.objectContaining({ id: 't', title: 'x' })])
   })
 
   it('replaces nothing when the copy cannot be written', async () => {

@@ -96,11 +96,12 @@ describe('Ops', () => {
   })
 
   it('saves daily and weekly review notes (weekly on the Monday)', () => {
-    const { ops } = setup()
+    const { repo, ops } = setup()
     ops.reviewSave('daily', 'Good focus')
     ops.reviewSave('daily', 'Moved the offer', { append: true })
     expect(ops.reviewGet('daily').notes).toBe('Good focus\n\nMoved the offer')
     expect(ops.reviewSave('weekly', 'Week notes', { date: '2026-10-22' }).date).toBe('2026-10-19')
+    expect(repo.loadState().reviews.map((r) => r.id).sort()).toEqual([`daily:${ops.reviewGet('daily').date}`, 'weekly:2026-10-19']) // the ids the app uses
   })
 
   it('with hidePrivate neither shows nor touches private records', () => {

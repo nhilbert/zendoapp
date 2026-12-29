@@ -1,8 +1,8 @@
-import { Hono } from 'hono'
+import { Hono, type MiddlewareHandler } from 'hono'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
-import { BadRequest, type Repo, validateChanges, validateSnapshot } from './repo.ts'
+import { BadRequest, type Repo, rejectInvalid, validateChanges, validateSnapshot } from './repo.ts'
 import type { Backups } from './backup.ts'
 import { type Access, guard } from './guard.ts'
 import { STORE_VERSION } from '../src/domain/migrations.ts'
@@ -68,7 +68,17 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
     return c.json({ error: 'internal_error' }, 500)
   })
 
-  app.get('/api/state', (c) => c.json({ ...repo.loadState(), initialized: repo.isInitialized(), changedAt: repo.changedAt() }))
+  // A tab still running another version of the app must not mix its record shapes with these: it is asked to reload.
+  // Without the header it is a script, or a browser from before the header existed (version 4).
+  const sameVersion: MiddlewareHandler = async (c, next) => {
+    const sent = c.req.header('x-zendo-schema') ?? (c.req.method === 'GET' ? STORE_VERSION : 4)
+    if (Number(sent) !== STORE_VERSION) return c.json({ error: 'outdated_client' }, 409)
+    await next()
+  }
+  app.use('/api/state', sameVersion)
+  app.use('/api/changes', sameVersion)
+
+  app.get('/api/state', (c) => c.json({ ...repo.loadState(), initialized: repo.isInitialized(), changedAt: repo.changedAt(), dbId: repo.dbId() }))
   app.put('/api/state', async (c) => {
     const snapshot = validateSnapshot(await c.req.json())
     if (repo.isInitialized()) {
@@ -79,12 +89,13 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
         return c.json({ error: 'backup_failed' }, 500)
       }
     }
-    repo.replaceAll(snapshot)
-    return c.json({ ok: true, changedAt: repo.changedAt() })
+    const result = repo.replaceAll(snapshot)
+    return c.json({ ok: true, ...result, changedAt: repo.changedAt(), dbId: repo.dbId() })
   })
   app.post('/api/changes', async (c) => {
-    const result = repo.applyChanges(validateChanges(await c.req.json()))
-    return c.json({ ok: true, ...result, changedAt: repo.changedAt() })
+    const { changes, rejected, completed } = rejectInvalid(validateChanges(await c.req.json()))
+    const result = repo.applyChanges(changes)
+    return c.json({ ok: true, ...result, adjusted: result.adjusted + completed, rejected, changedAt: repo.changedAt() })
   })
   app.post('/api/inbox', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown }

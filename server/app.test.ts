@@ -53,12 +53,30 @@ describe('API', () => {
     expect((await json<{ upserted: number }>(post)).upserted).toBe(1)
     const state = await json<{ initialized: boolean; tasks: unknown[] }>(await app.request('/api/state', { headers: H }))
     expect(state.initialized).toBe(true)
-    expect(state.tasks).toEqual([{ id: 'u', title: 'y' }])
+    expect(state.tasks).toEqual([expect.objectContaining({ id: 'u', title: 'y', status: 'todo', notes: [] })]) // completed (src/domain/schema.ts)
     const bad = await app.request('/api/changes', { method: 'POST', headers: H, body: JSON.stringify({ upserts: { tasks: [{ nope: 1 }] } }) })
     expect(bad.status).toBe(400)
     const capture = await app.request('/api/inbox', { method: 'POST', headers: H, body: JSON.stringify({ text: 'from curl' }) })
     expect(capture.status).toBe(201)
     expect((await json<{ inbox: { text: string }[] }>(await app.request('/api/state', { headers: H }))).inbox[0].text).toBe('from curl')
+  })
+  it('stores the good records of a request and names the ones it refused', async () => {
+    const res = await app.request('/api/changes', { method: 'POST', headers: H, body: JSON.stringify({ upserts: { tasks: [{ id: 'g', title: 'good' }, { id: 'b', title: 'bad', status: 'later' }] } }) })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ upserted: 1, adjusted: 1, rejected: [{ collection: 'tasks', id: 'b', fields: ['status'] }] })
+  })
+  it('asks a browser with another version of the app to reload, scripts without a version pass', async () => {
+    const send = (schema?: string, init: RequestInit = {}) => app.request(init.method === 'POST' ? '/api/changes' : '/api/state', { ...init, headers: { ...H, ...(schema ? { 'x-zendo-schema': schema } : {}) } })
+    const post = { method: 'POST', body: '{}' }
+    expect((await send('4', post)).status).toBe(200)
+    expect((await send(undefined, post)).status).toBe(200)
+    for (const other of ['3', '5']) {
+      const res = await send(other, post)
+      expect(res.status).toBe(409)
+      expect(await res.json()).toEqual({ error: 'outdated_client' })
+      expect((await send(other)).status).toBe(409)
+    }
+    expect((await send()).status).toBe(200)
   })
   it('answers a server error without its internal message', async () => {
     const repo = new Repo(openDb(':memory:'))

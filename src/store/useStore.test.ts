@@ -3,6 +3,7 @@ import { migratePersisted, useStore } from './useStore'
 import { compareProjects } from '@/domain/selectors'
 import type { CalendarEvent } from '@/domain/types'
 import { addDaysISO, todayISO } from '@/domain/dates'
+import { COLLECTIONS, checkRecord } from '@/domain/schema'
 
 const ics = (p: Partial<CalendarEvent>): CalendarEvent => ({ id: crypto.randomUUID(), title: 't', date: '2026-10-20', start: '09:00', end: '10:00', kind: 'online', source: 'ics', ...p })
 
@@ -281,5 +282,39 @@ describe('linkSeries', () => {
     s.linkSeries('S', a.id)
     s.importEvents([ics({ externalId: 'o1#2026-10-20', seriesId: 'S' }), ics({ externalId: 'o2#2026-10-27', seriesId: 'S' })], 'm365')
     expect(useStore.getState().events.map((e) => e.projectId)).toEqual([a.id, a.id])
+  })
+})
+
+describe('what the store writes', () => {
+  it('passes the check every record goes through on the server, without being changed there', () => {
+    const s = useStore.getState()
+    const p = s.addProject({ name: ' P ', dueDate: undefined, goals: undefined, notes: undefined, private: false })
+    s.updateProject(p.id, { notes: '', goals: [{ id: 'g', text: 'Goal' }], dueDate: '2026-11-01' })
+    s.reorderProject(p.id, null)
+    const t = s.addTask({ title: 'T', projectId: p.id, status: 'next', recurrence: 'monthly', dueDate: '2026-10-31', plannedDate: '2026-10-30' })
+    s.updateTask(t.id, { waitingFor: '', description: '', estimateMinutes: 15, plannedStart: '09:15', private: true })
+    s.addTaskNote(t.id, 'note')
+    s.completeTask(t.id) // with a following occurrence
+    s.addTask({ title: 'chore' })
+    s.rescheduleTasks([t.id], undefined)
+    s.addInboxItem('item')
+    s.addEvent({ title: 'E', date: '2026-10-20', start: '09:00', end: '10:00', kind: 'online', projectId: null, joinUrl: undefined, location: '' })
+    s.importEvents([ics({ externalId: 'x#1', seriesId: 'S', allDay: true, start: '00:00', end: '23:59', availability: 'oof', private: true })], 'm365')
+    s.linkSeries('S', p.id)
+    s.addBlock('2026-10-20', p.id, 0.75, 'note')
+    s.addBlock('2026-10-20', null)
+    s.saveReview('daily', '2026-10-20', 'notes')
+    const sent = JSON.parse(JSON.stringify(useStore.getState())) as Record<(typeof COLLECTIONS)[number], unknown[]>
+    for (const c of COLLECTIONS) {
+      expect(sent[c].length).toBeGreaterThan(0)
+      for (const r of sent[c]) expect(checkRecord(c, r)).toEqual({ ok: true, record: r, completed: false })
+    }
+  })
+  it('gives the note of a day or week the same id on every device', () => {
+    const s = useStore.getState()
+    s.saveReview('daily', '2026-10-19', 'a')
+    s.saveReview('weekly', '2026-10-19', 'b')
+    s.saveReview('daily', '2026-10-19', 'c')
+    expect(useStore.getState().reviews.map((r) => [r.id, r.notes])).toEqual([['daily:2026-10-19', 'c'], ['weekly:2026-10-19', 'b']])
   })
 })

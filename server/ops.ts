@@ -39,6 +39,7 @@ import {
   upcomingMeetings,
   visibleBlocks,
 } from '../src/domain/selectors.ts'
+import { reviewId } from '../src/domain/snapshot.ts'
 import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
@@ -747,7 +748,7 @@ export class Ops {
     const day = this.reviewDate(kind, options.date)
     const existing = d.reviews.find((x) => x.kind === kind && x.date === day)
     const text = options.append && existing?.notes.trim() ? `${existing.notes.trim()}\n\n${notes.trim()}` : notes
-    const review: Review = existing ? { ...existing, notes: text, updatedAt: stamp() } : { id: uid(), kind, date: day, notes: text, updatedAt: stamp() }
+    const review: Review = existing ? { ...existing, notes: text, updatedAt: stamp() } : { id: reviewId(kind, day), kind, date: day, notes: text, updatedAt: stamp() }
     this.write(d, { reviews: existing ? d.reviews.map((x) => (x.id === existing.id ? review : x)) : [...d.reviews, review] })
     return { kind, date: day, notes: review.notes }
   }
