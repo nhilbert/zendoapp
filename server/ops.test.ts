@@ -23,6 +23,20 @@ describe('Ops', () => {
     expect(repo.changedAt()).not.toBeNull()
   })
 
+  it('keeps the whole text of a clarified item, also when the agent rewords it', () => {
+    const { repo, ops } = setup()
+    const long = `${'Rückruf wegen Raum und Technik '.repeat(8)}Nummer 0123 456789`
+    const [a, b, c] = ops.inboxAdd([long, 'Jana wg. Angebot', 'Website\nmit Blog'])
+    ops.inboxClarify(a.id, 'task')
+    ops.inboxClarify(b.id, 'task', { task: { title: 'Jana anrufen', description: 'vor Freitag' } })
+    ops.inboxClarify(c.id, 'project')
+    const [first, second] = tasks(repo)
+    expect(first.title.length).toBeLessThanOrEqual(140)
+    expect(first.description).toBe(long)
+    expect(second).toMatchObject({ title: 'Jana anrufen', description: 'vor Freitag\n\nJana wg. Angebot' })
+    expect(repo.loadState().projects[0]).toMatchObject({ name: 'Website', notes: 'mit Blog' })
+  })
+
   it('keeps one next action per project and finds projects by name', () => {
     const { repo, ops } = setup()
     const p = ops.projectCreate({ name: 'Workshop Metro', goals: ['Team agrees on roles'], nextAction: 'Draft agenda', tasks: ['Book room'] })
@@ -141,11 +155,12 @@ describe('Ops review fixes', () => {
   it('masks meetings of a private project even when the meeting itself is not flagged', () => {
     const { repo, ops } = setup()
     const family = ops.projectCreate({ name: 'Family', private: true })
-    repo.applyChanges({ upserts: { events: [{ id: 'e1', title: 'Therapy session', location: 'Praxis', date: TODAY, start: '10:00', end: '11:00', kind: 'in_person', source: 'manual', projectId: family.id }] } })
+    repo.applyChanges({ upserts: { events: [{ id: 'e1', title: 'Therapy session', location: 'Praxis', notes: 'Befund mitbringen', date: TODAY, start: '10:00', end: '11:00', kind: 'in_person', source: 'manual', projectId: family.id }] } })
     const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
     const text = JSON.stringify(hidden.day(TODAY))
     expect(text).not.toContain('Therapy')
     expect(text).not.toContain('Praxis')
+    expect(text).not.toContain('Befund')
     expect(JSON.stringify(ops.day(TODAY))).toContain('Therapy session')
   })
 

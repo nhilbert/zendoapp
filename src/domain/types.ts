@@ -153,6 +153,8 @@ export interface CalendarEvent {
   /** online meeting link (Teams, Zoom …) behind the Join button; http(s) only, see domain/meeting.ts */
   joinUrl?: string
   projectId?: string | null
+  /** the owner's own notes; a calendar import never sets or replaces them */
+  notes?: string
   source: 'manual' | 'ics' | 'm365'
   /** external id (ICS UID) for de-duplication on re-import */
   externalId?: string

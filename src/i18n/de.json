@@ -345,7 +345,8 @@
     "seriesOf": "Serie: {{name}}",
     "applyTo": "Gilt für",
     "applyOne": "nur diesen Termin",
-    "applySeries": "alle Termine der Serie"
+    "applySeries": "alle Termine der Serie",
+    "notes": "Notizen"
   },
   "review": {
     "title": "Rückblick",

@@ -65,7 +65,7 @@ export function displayData(state: DisplayState, busy: string): DisplayData {
     blocks: visibleBlocks(state.blocks, state.projects, hide),
     // Masked, never removed: their time is still taken.
     events: state.events.map((e) =>
-      hide && (e.private || (e.projectId && privateIds.has(e.projectId))) ? { ...e, title: busy, location: undefined, joinUrl: undefined, projectId: null } : e,
+      hide && (e.private || (e.projectId && privateIds.has(e.projectId))) ? { ...e, title: busy, location: undefined, joinUrl: undefined, notes: undefined, projectId: null } : e,
     ),
     settings: safeTimes({ ...DEFAULT_SETTINGS, ...state.settings }),
   }

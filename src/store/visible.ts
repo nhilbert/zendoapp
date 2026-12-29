@@ -66,7 +66,7 @@ export function useVisibleEvents(): VisibleEvent[] {
   const hide = useHidePrivate()
   const { t } = useTranslation()
   return useMemo(
-    () => (hide ? events.map((e) => (e.private ? { ...e, title: t('privacy.privateEvent'), location: undefined, joinUrl: undefined, masked: true } : e)) : events),
+    () => (hide ? events.map((e) => (e.private ? { ...e, title: t('privacy.privateEvent'), location: undefined, joinUrl: undefined, notes: undefined, masked: true } : e)) : events),
     [events, hide, t],
   )
 }

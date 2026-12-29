@@ -87,7 +87,7 @@ Implemented in `src/domain/types.ts`; the SQLite schema mirrors it one table per
 - **projects** (id, name, notes, status, color, due_date, private, created_at, updated_at) · **project_goals** (id, project_id, position, text)
 - **tasks** (id, title, description, project_id nullable, status, priority, estimate_minutes, due_date, planned_date, planned_start, waiting_for, recurrence, order, created_at, updated_at, completed_at)
 - **task_notes** (id, task_id, text, created_at)
-- **events** (id, title, date, start, end, all_day, kind, availability [busy|free|tentative|oof], location, project_id, source, external_id)
+- **events** (id, title, date, start, end, all_day, kind, availability [busy|free|tentative|oof], location, project_id, notes (the owner's own), source, external_id)
 - **plan_blocks** (id, date, project_id nullable, size, note)
 - **reviews** (id, kind, date, notes, updated_at)
 - **settings** (key, value)

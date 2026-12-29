@@ -7,7 +7,7 @@ import { isHHMM, isISODate, todayISO } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
 import { safeJoinUrl } from '@/domain/meeting'
-import { Button, Checkbox, Field, Input, Modal, Segmented, Select } from './ui'
+import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Textarea } from './ui'
 import { JoinLink } from './JoinLink'
 
 type Draft = Omit<CalendarEvent, 'id' | 'source'>
@@ -66,7 +66,7 @@ export default function EventDialog() {
       setError(t('event.invalidLink'))
       return
     }
-    const clean = { ...(draft.allDay ? { ...draft, start: '00:00', end: '23:59' } : draft), joinUrl }
+    const clean = { ...(draft.allDay ? { ...draft, start: '00:00', end: '23:59' } : draft), joinUrl, notes: draft.notes?.trim() || undefined }
     if (existing) {
       updateEvent(existing.id, clean)
       if (askScope && scope === 'series') linkSeries(existing.seriesId!, clean.projectId ?? null)
@@ -163,6 +163,9 @@ export default function EventDialog() {
         </div>
         <Field label={t('event.meetingLink')} hint={t('event.meetingLinkHint')}>
           <Input type="url" inputMode="url" placeholder="https://" value={draft.joinUrl ?? ''} onChange={(e) => set({ joinUrl: e.target.value })} />
+        </Field>
+        <Field label={t('event.notes')} hint={t('common.optional')}>
+          <Textarea value={draft.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} className="min-h-[60px]" />
         </Field>
         {error && <p className="text-[12px] text-rose">{error}</p>}
         <div className="mt-2 flex items-center justify-between">

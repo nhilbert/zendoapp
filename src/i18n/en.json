@@ -345,7 +345,8 @@
     "seriesOf": "series: {{name}}",
     "applyTo": "Apply to",
     "applyOne": "only this meeting",
-    "applySeries": "all meetings in this series"
+    "applySeries": "all meetings in this series",
+    "notes": "Notes"
   },
   "review": {
     "title": "Review",

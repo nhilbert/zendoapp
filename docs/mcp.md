@@ -178,7 +178,7 @@ Conventions:
 | `inbox_list` | read | – | Unprocessed items, oldest first. |
 | `inbox_add` | write | `items[]` | Captures one item per text. Meant for meeting notes and e-mails: one self-contained sentence per actionable point. |
 | `inbox_update` | destructive | `id`, `text` | Rewrites an item. |
-| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The item text is the default title/name. |
+| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The first line of the item is the default title/name; the rest, and any wording a new title drops, goes into the description/notes. |
 
 ### Tasks
 

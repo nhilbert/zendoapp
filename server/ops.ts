@@ -39,6 +39,7 @@ import {
   upcomingMeetings,
   visibleBlocks,
 } from '../src/domain/selectors.ts'
+import { splitCapture, withOriginal } from '../src/domain/capture.ts'
 import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
@@ -157,7 +158,7 @@ export class Ops {
       blocks: data.blocks.filter((b) => !(b.projectId && hidden.has(b.projectId))),
       // a meeting of a private project is as private as the project, flagged or not
       events: data.events.map((e) =>
-        e.private || (e.projectId && hidden.has(e.projectId)) ? { ...e, title: 'private', location: undefined, joinUrl: undefined, projectId: null } : e,
+        e.private || (e.projectId && hidden.has(e.projectId)) ? { ...e, title: 'private', location: undefined, joinUrl: undefined, notes: undefined, projectId: null } : e,
       ),
     }
   }
@@ -314,12 +315,16 @@ export class Ops {
       this.write(d, { inbox })
       return { deleted: item.text }
     }
+    // As in Clarify: the item is gone afterwards, so its whole text stays in the title or the note.
+    const own = splitCapture(item.text)
     if (into === 'task') {
-      const { tasks, task } = this.buildTask(d, { title: item.text, ...input.task })
+      const title = input.task?.title?.trim() || own.title
+      const { tasks, task } = this.buildTask(d, { ...input.task, title, description: withOriginal(item.text, [title], input.task?.description ?? own.note) })
       this.write(d, { inbox, tasks })
       return { task: this.taskView({ ...d, tasks }, task, true) }
     }
-    const { projects, tasks, project } = this.buildProject(d, { name: item.text, ...input.project })
+    const name = input.project?.name?.trim() || own.title
+    const { projects, tasks, project } = this.buildProject(d, { ...input.project, name, notes: withOriginal(item.text, [name, input.project?.nextAction ?? ''], input.project?.notes ?? own.note) })
     this.write(d, { inbox, projects, tasks })
     return { project: this.projectSummary({ ...d, projects, tasks }, project) }
   }
