@@ -90,7 +90,10 @@ const addTask = (id: string, title: string) => useStore.setState((s) => ({ tasks
 const pending = () => {
   const all = tabs.storedPending()
   expect(all.length).toBeLessThanOrEqual(1)
-  return all[0] ?? { upserts: {}, deletes: {} }
+  const { sent = [], ...changes } = all[0] ?? { upserts: {}, deletes: {} }
+  const q = queue.newQueue()
+  queue.addToQueue(q, changes)
+  return queue.queueToChanges(queue.combined(sent, q)) ?? { upserts: {}, deletes: {} }
 }
 const forgetPending = () => [...mem.keys()].filter((k) => k.startsWith(tabs.PENDING_CHANGES)).forEach((k) => mem.delete(k))
 
@@ -185,6 +188,44 @@ describe('queues', () => {
     expect(r.bases!.projects!.p.record).toMatchObject({ status: 'archived' })
     expect(r.deletes).toEqual({ tasks: ['t'] })
     expect(r.settingsPatch).toEqual({ workdayStart: '09:00' })
+  })
+})
+
+describe('stored queues', () => {
+  it('keep the requests that got no answer apart, with their ids', () => {
+    const sent = [{ id: 'r1', changes: { upserts: { tasks: [{ id: 't', title: 'sent' } as never] }, deletes: {} } }]
+    const raw = queue.serializePending({ upserts: { tasks: [{ id: 't', title: 'newer' } as never] }, deletes: {}, sent })
+    expect(queue.readPending(raw)).toEqual({ upserts: { tasks: [{ id: 't', title: 'newer' }] }, deletes: {}, sent })
+    expect(queue.readPending('{"upserts":{},"deletes":{},"sent":[{"id":1,"changes":{}},null,{"id":"x"}]}')).toEqual({ upserts: {}, deletes: {} })
+  })
+
+  it('an edit of another window is not undone by one that started from changes already sent', () => {
+    // sent from here: a new title; since then a new priority. The other window only changed the description.
+    const base = { id: 't', title: 'start', priority: 'normal' }
+    const mine = { ...base, title: 'sent', priority: 'high' }
+    const q = queue.newQueue()
+    queue.addToQueue(q, { upserts: { tasks: [mine] }, deletes: {}, bases: { tasks: { t: { record: { ...base, title: 'sent' } as never, editedAt: '2026-10-27T09:02:00.000Z' } } } })
+    const lost = queue.addBeneath(q, { upserts: { tasks: [{ ...base, description: 'other' } as never] }, deletes: {}, bases: { tasks: { t: { record: base as never, editedAt: '2026-10-27T09:03:00.000Z' } } } })
+    expect(queue.queueToChanges(q)!.upserts.tasks).toEqual([{ ...mine, description: 'other' }])
+    expect(lost).toEqual([])
+  })
+})
+
+describe('an answer that gets stuck halfway', () => {
+  it('counts as none after the time limit', async () => {
+    const { api, RequestTimeout } = await import('./api')
+    const real = fetch
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      const body = new ReadableStream({
+        start(c) {
+          c.enqueue(new TextEncoder().encode('{"version":4,'))
+          init.signal!.addEventListener('abort', () => c.error(new DOMException('aborted', 'AbortError')))
+        },
+      })
+      return new Response(body)
+    })
+    await expect(api('/api/state', { timeoutMs: 20 })).rejects.toBeInstanceOf(RequestTimeout)
+    vi.stubGlobal('fetch', real)
   })
 })
 

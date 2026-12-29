@@ -1,4 +1,4 @@
-import { type Changes, readPending, serializePending } from './queue'
+import { type Pending, readPending, serializePending } from './queue'
 import { storage } from './storage'
 
 /**
@@ -8,8 +8,9 @@ import { storage } from './storage'
  *
  * Who is still open is told by Web Locks: each window holds one named by its id, and the browser frees it when the
  * window is gone. A browser without them (or a page without https) cannot tell. There every window takes over what
- * it finds at start; an open one keeps its changes in memory and may send them a second time, which the server
- * recognises as the same edit.
+ * it finds at start, and an open one, which keeps its changes in memory, sends them as well. What was already on its
+ * way carries its request id along and is carried out once. Edits never sent before get an id from each window: the
+ * second send changes nothing as long as the record is still there, but brings back one deleted in between.
  */
 export const PENDING_CHANGES = 'zendo.pending-changes'
 const PREFIX = `${PENDING_CHANGES}.`
@@ -31,8 +32,8 @@ export class TabQueue {
   }
 
   /** false: the browser did not store it (full, blocked) */
-  store(pending: Changes | null): boolean {
-    if (pending) return storage.set(this.key, serializePending(pending))
+  store(pending: Pending | null): boolean {
+    if (pending) return storage.setFirst(this.key, serializePending(pending))
     storage.remove(this.key)
     return true
   }
@@ -41,7 +42,7 @@ export class TabQueue {
    * Hands every queue without an owner to `take`, which returns whether it is stored in this window's queue now.
    * Only then the other one is removed, and only if nobody wrote to it meanwhile.
    */
-  async adopt(take: (changes: Changes) => boolean): Promise<void> {
+  async adopt(take: (changes: Pending) => boolean): Promise<void> {
     const takeOver = (key: string) => {
       const raw = this.closed.signal.aborted ? null : storage.get(key)
       if (raw === null) return
@@ -80,7 +81,7 @@ export class TabQueue {
 }
 
 /** Everything stored by any window, for tests and support. */
-export const storedPending = (): Changes[] =>
+export const storedPending = (): Pending[] =>
   storage
     .keys()
     .filter((k) => k === PENDING_CHANGES || k.startsWith(PREFIX))

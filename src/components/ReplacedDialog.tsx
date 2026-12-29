@@ -52,6 +52,7 @@ export default function ReplacedDialog() {
   const open = useUi((s) => s.replacedOpen)
   const close = useUi((s) => s.closeReplaced)
   const replaced = useSync((s) => s.replaced)
+  const missing = useSync((s) => s.missing.replaced)
   const { isHidden, projectName } = usePrivacy()
   if (!open || !replaced.length) return null
 
@@ -136,6 +137,7 @@ export default function ReplacedDialog() {
           )
         })}
       </ul>
+      {missing > 0 && <p className="mt-3 text-[12px] text-ink-3">{t('sync.listMissing', { count: missing })}</p>}
     </Modal>
   )
 }

@@ -53,7 +53,8 @@ export function IconButton({ className, label, ...props }: ComponentProps<'butto
 }
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
-  return <input className={cx('field', className)} {...props} />
+  // Without a limit the browser takes years of six digits, which no date in Zendo can have.
+  return <input className={cx('field', className)} max={props.type === 'date' ? '9999-12-31' : undefined} {...props} />
 }
 
 /**

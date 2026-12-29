@@ -1,5 +1,5 @@
 /**
- * Puts a backup in place of the current database. Stop Zendo first.
+ * Puts a backup in place of the current database. Stop Zendo first, and agents that use it through `npm run mcp`.
  *
  *   node scripts/restore.mjs data/backups/zendo-2026-12-28.db
  *
@@ -10,7 +10,8 @@
  * environment or .env, else data/ next to the program. In the container: docs/architecture.md, section 11.
  */
 import { DatabaseSync } from 'node:sqlite'
-import { copyFileSync, existsSync, mkdirSync, renameSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { dataDir, loadEnv } from '../server/config.ts'
 
@@ -48,10 +49,42 @@ try {
   fail(`This backup cannot be used: ${err.message}`)
 }
 
+/**
+ * Is another process using the database, e.g. an agent's MCP process? Each keeps a lock on the file, so an exclusive
+ * one is refused. The attempt runs in a process of its own that is killed before it closes the file: closing would
+ * write the log into a database that is to be set aside exactly as it is.
+ */
+const TRY = `
+  const { DatabaseSync } = require('node:sqlite')
+  let answer = 'free'
+  try {
+    const db = new DatabaseSync(process.argv[1])
+    db.exec('PRAGMA busy_timeout = 0; PRAGMA locking_mode = EXCLUSIVE')
+    db.prepare('SELECT count(*) FROM sqlite_master').get()
+  } catch (err) {
+    if (/locked|busy/.test(err.message)) answer = 'in use' // anything else, e.g. a damaged file: it may be replaced
+  }
+  require('node:fs').writeSync(1, answer)
+  process.kill(process.pid, 'SIGKILL')
+`
+if (existsSync(target)) {
+  const { stdout } = spawnSync(process.execPath, ['--no-warnings', '-e', TRY, path.resolve(target)], { encoding: 'utf8' })
+  if (stdout !== 'free') fail(`${target} is open in another program (Zendo itself, or an agent that uses Zendo through "npm run mcp"). Close it first. Nothing was changed.`)
+}
+
 mkdirSync(dir, { recursive: true })
 const incoming = `${target}.restoring`
-copyFileSync(source, incoming)
-check(incoming)
+rmSync(incoming, { force: true })
+try {
+  // Through SQLite, not as a file: a copied database can have its last changes in the -wal file next to it.
+  const db = new DatabaseSync(source, { readOnly: true })
+  db.exec(`VACUUM INTO '${incoming.replace(/'/g, "''")}'`)
+  db.close()
+  content = check(incoming)
+} catch (err) {
+  rmSync(incoming, { force: true })
+  fail(`The backup could not be copied: ${err.message}. Nothing was changed.`)
+}
 
 const files = ['', '-wal', '-shm'].map((s) => target + s).filter((f) => existsSync(f))
 if (files.length) {

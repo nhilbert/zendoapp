@@ -35,6 +35,8 @@ export interface Changes {
   deletes?: Partial<Record<Collection, string[]>>
   /** Only the settings that were changed (null: removed); the others stay as they are here. */
   settingsPatch?: Record<string, unknown>
+  /** When each of them was changed there. One changed later on the server stays; without a time it counts as changed now. */
+  settingsEditedAt?: Record<string, string>
   /** All settings at once, from browsers running an earlier version. */
   settings?: Settings
   /** Per collection and id. With a base, a write is merged with what changed on the server since (src/domain/merge.ts); without, it replaces. */
@@ -104,6 +106,7 @@ export function validateChanges(body: unknown): Changes {
       }
     }
   }
+  if (b.settingsEditedAt !== undefined && !(b.settingsEditedAt && typeof b.settingsEditedAt === 'object' && Object.values(b.settingsEditedAt).every((at) => typeof at === 'string' && !Number.isNaN(Date.parse(at))))) throw new BadRequest('settingsEditedAt must hold times')
   return b
 }
 
@@ -210,6 +213,12 @@ function byDay(changes: Changes, now: string): { changes: Changes; renamed: numb
   }
 }
 
+/** How many answers are remembered: enough for a phone that lost one and stays away while other devices go on writing for days. */
+const KEPT_ANSWERS = 2000
+
+/** meta: when each setting was last changed (JSON, setting → time). */
+const SETTINGS_EDITED = 'settings_edited'
+
 /** Data access for the Zendo database. Rows store JSON; see db/migrations. */
 export class Repo {
   private db: DatabaseSync
@@ -279,10 +288,11 @@ export class Repo {
     const replaced: Replaced[] = []
     let previousChangedAt: string | null = null
     // An edit time from the future (a clock running ahead) counts as now.
-    const editTime = (b: Base) => {
-      const at = new Date(b.editedAt).toISOString()
+    const notAfterNow = (time: string) => {
+      const at = new Date(time).toISOString()
       return at < now ? at : now
     }
+    const editTime = (b: Base) => notAfterNow(b.editedAt)
     transaction(this.db, () => {
       const privateGone = new Set<string>() // private projects deleted here: what is left of them stays private
       const nextTasks = new Set<string>() // tasks this browser sent as "next": their project keeps one next action
@@ -361,11 +371,22 @@ export class Repo {
         adjusted += 1
         replaced.push(r)
       }
-      if (changes.settings) this.saveSettings(changes.settings)
+      if (changes.settings) this.saveSettings(changes.settings, now)
       if (changes.settingsPatch) {
-        const next = { ...(this.settings() as Record<string, unknown> | null), ...changes.settingsPatch }
-        for (const [k, v] of Object.entries(next)) if (v === null) delete next[k]
-        this.saveSettings(next as unknown as Settings)
+        const next = { ...(this.settings() as Record<string, unknown> | null) }
+        const edited = this.settingsEdited()
+        for (const [k, v] of Object.entries(changes.settingsPatch)) {
+          const at = changes.settingsEditedAt?.[k] ? notAfterNow(changes.settingsEditedAt[k]) : now
+          if (at < (edited[k] ?? '')) {
+            adjusted += 1
+            continue
+          }
+          if (v === null) delete next[k]
+          else next[k] = v
+          edited[k] = at
+        }
+        this.saveSettings(next as unknown as Settings, now)
+        setMeta(this.db, SETTINGS_EDITED, JSON.stringify(edited))
       }
       previousChangedAt = this.touch(now)
     })
@@ -443,7 +464,7 @@ export class Repo {
         const stmt = this.db.prepare(`INSERT INTO ${TABLE[col]}(id, data, updated_at) VALUES (?, ?, ?)`)
         for (const r of snap[col]) stmt.run(r.id, JSON.stringify(r), now)
       }
-      if (snapshot.settings) this.saveSettings(snapshot.settings as Settings)
+      if (snapshot.settings) this.saveSettings(snapshot.settings as Settings, now)
       this.touch(now)
     })
     return { adjusted: detached.length + removedBlocks + joinedReviews, replaced: detached.map((d) => asReplaced(d, new Set(), now)) }
@@ -477,6 +498,28 @@ export class Repo {
     return result
   }
 
+  /** What was answered to the request with this id; undefined: it never arrived, or too long ago. */
+  answerTo(requestId: string): object | undefined {
+    const row = this.db.prepare(`SELECT answer FROM sent_requests WHERE id = ?`).get(requestId) as { answer: string } | undefined
+    return row && (JSON.parse(row.answer) as object)
+  }
+
+  /**
+   * Carries out a write once per request id, however often it arrives: a browser that got no answer cannot know whether
+   * the write was made, and sends it again. The answer is kept in the same transaction and repeated then.
+   */
+  once<T extends object>(requestId: string | undefined, write: () => T): T | (T & { repeated: true }) {
+    if (!requestId) return write()
+    return transaction(this.db, () => {
+      const before = this.answerTo(requestId)
+      if (before) return { ...(before as T), repeated: true as const }
+      const answer = write()
+      this.db.prepare(`INSERT INTO sent_requests(id, answer) VALUES (?, ?)`).run(requestId, JSON.stringify(answer))
+      this.db.prepare(`DELETE FROM sent_requests WHERE n <= (SELECT max(n) FROM sent_requests) - ?`).run(KEPT_ANSWERS)
+      return answer
+    })
+  }
+
   getMeta(key: string): string | undefined {
     return getMeta(this.db, key)
   }
@@ -497,7 +540,16 @@ export class Repo {
     return row ? (JSON.parse(row.value) as Settings) : null
   }
 
-  private saveSettings(settings: Settings): void {
+  /** When each setting was last changed. */
+  private settingsEdited(): Record<string, string> {
+    return JSON.parse(getMeta(this.db, SETTINGS_EDITED) ?? '{}') as Record<string, string>
+  }
+
+  /** Replaces all settings; those that differ count as changed now. */
+  private saveSettings(settings: Settings, now: string): void {
+    const [before, after] = [this.settings() ?? {}, settings] as unknown as Record<string, unknown>[]
+    const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => !sameValue(before[k], after[k]))
+    if (changed.length) setMeta(this.db, SETTINGS_EDITED, JSON.stringify({ ...this.settingsEdited(), ...Object.fromEntries(changed.map((k) => [k, now])) }))
     this.db
       .prepare(`INSERT INTO settings(key, value) VALUES ('settings', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`)
       .run(JSON.stringify(settings))

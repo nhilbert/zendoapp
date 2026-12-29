@@ -56,7 +56,7 @@ Claude Code works against the same URL: `claude mcp add --transport http zendo h
 
 ### Local process (stdio)
 
-`npm run mcp` speaks MCP on stdin/stdout and opens `data/zendo.db` (or `$ZENDO_DATA_DIR/zendo.db`) directly. It can run next to the Zendo server; SQLite (WAL, busy timeout) serialises the writes.
+`npm run mcp` speaks MCP on stdin/stdout and opens `data/zendo.db` (or `$ZENDO_DATA_DIR/zendo.db`) directly. It can run next to the Zendo server; SQLite (WAL, busy timeout) serialises the writes. When Zendo is updated while the process keeps running, the process refuses to write and asks to be restarted. Close it before restoring a backup.
 
 It can be started from any folder: `.env` and `data/` are looked up next to the program, so the settings in `.env` (e.g. `ZENDO_MCP_HIDE_PRIVATE`, `TZ`) apply here as well. Variables set by the agent's configuration win; a relative `ZENDO_DATA_DIR` counts from the folder the process was started in, so give an absolute path. It never creates a database: without one it stops and names the path it looked at (start Zendo once first). On start it writes the database path and whether private items are hidden or visible to stderr, which ends up in the agent's MCP log.
 
@@ -310,6 +310,7 @@ What neither protects against:
 | Claude reports `invalid_target` | The URL entered in Claude differs from `ZENDO_PUBLIC_URL` + `/mcp` (other host, `http`, trailing path) | Enter exactly `https://<ZENDO_PUBLIC_URL host>/mcp` |
 | Connector worked, now asks to sign in again | Refresh token expired (30 days unused), was revoked in Settings, or replayed | Reconnect; if you did not disconnect it, look at who else might hold the token |
 | Plan shows the wrong "today" around midnight | Container in UTC | `TZ=Europe/Berlin` |
+| stdio: a tool answers "Zendo was updated while this process was running" | The process is older than the database | Restart the agent or reconnect the server; nothing was written |
 | stdio: the agent reports that the server exited; its log says `no Zendo database at …` | No database at that path | Start Zendo once, or set `ZENDO_DATA_DIR` to the folder with `zendo.db` |
 | Agent changes do not show in the browser | The browser refreshes on window focus | Click into the Zendo window or reload |
 

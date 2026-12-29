@@ -20,6 +20,7 @@ import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSer
 import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
 import { reviewId } from '@/domain/snapshot'
+import { storage } from '@/sync/storage'
 import { type Deletion, deletionOf, goalDeletion, restoreDeletion } from '@/domain/undo'
 import { privateProjectIds, withoutProject } from '@/domain/visibility'
 
@@ -381,7 +382,8 @@ export const useStore = create<State>()(
     }),
     {
       name: 'zendo.v1',
-      storage: createJSONStorage(() => localStorage),
+      // A full or blocked storage must not make an action fail: the cache is then behind, the server is not.
+      storage: createJSONStorage(() => ({ getItem: storage.get, setItem: (k, v) => void storage.setFirst(k, v), removeItem: storage.remove })),
       version: STORE_VERSION,
       migrate: (persisted, version) => migratePersisted(persisted as Partial<State>, version) as State,
       partialize: (s) => ({

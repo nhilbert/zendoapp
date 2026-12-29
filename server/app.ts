@@ -1,4 +1,4 @@
-import { Hono, type MiddlewareHandler } from 'hono'
+import { type Context, Hono, type MiddlewareHandler } from 'hono'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
@@ -83,8 +83,15 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, trmn
   app.use('/api/changes', sameVersion)
 
   app.get('/api/state', (c) => c.json({ ...repo.loadState(), initialized: repo.isInitialized(), changedAt: repo.changedAt(), dbId: repo.dbId() }))
+  /** The id a browser gives a write, the same when it sends it again (Repo.once). Scripts may leave it out. */
+  const requestId = (c: Context): string | undefined => c.req.header('x-zendo-request')?.slice(0, 100) || undefined
+  app.get('/api/requests/:id', (c) => c.json({ answer: repo.answerTo(c.req.param('id')) ?? null }))
+
   app.put('/api/state', async (c) => {
     const snapshot = validateSnapshot(await c.req.json())
+    const id = requestId(c)
+    const before = id && repo.answerTo(id)
+    if (before) return c.json({ ...before, repeated: true })
     if (repo.isInitialized()) {
       try {
         backups?.before('replace')
@@ -93,13 +100,16 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, trmn
         return c.json({ error: 'backup_failed' }, 500)
       }
     }
-    const result = repo.replaceAll(snapshot)
-    return c.json({ ok: true, ...result, changedAt: repo.changedAt(), dbId: repo.dbId() })
+    return c.json(repo.once(id, () => ({ ok: true, ...repo.replaceAll(snapshot), changedAt: repo.changedAt(), dbId: repo.dbId() })))
   })
   app.post('/api/changes', async (c) => {
     const { changes, rejected, completed } = rejectInvalid(validateChanges(await c.req.json()))
-    const result = repo.applyChanges(changes)
-    return c.json({ ok: true, ...result, adjusted: result.adjusted + completed, rejected, changedAt: repo.changedAt() })
+    return c.json(
+      repo.once(requestId(c), () => {
+        const result = repo.applyChanges(changes)
+        return { ok: true, ...result, adjusted: result.adjusted + completed, rejected, changedAt: repo.changedAt() }
+      }),
+    )
   })
   app.post('/api/inbox', async (c) => {
     const body = (await c.req.json().catch(() => ({}))) as { text?: unknown }
