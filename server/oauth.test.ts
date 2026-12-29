@@ -63,7 +63,7 @@ describe('OAuth for /mcp', () => {
     expect(res.headers.get('www-authenticate')).toContain('resource_metadata="http://127.0.0.1:5174/.well-known/oauth-protected-resource/mcp"')
     const prm = await (await app.request('/.well-known/oauth-protected-resource/mcp')).json()
     expect(prm).toMatchObject({ resource: 'http://127.0.0.1:5174/mcp', authorization_servers: ['http://127.0.0.1:5174'] })
-    const as = await (await app.request('/.well-known/oauth-authorization-server')).json()
+    const as = (await (await app.request('/.well-known/oauth-authorization-server')).json()) as { code_challenge_methods_supported: string[]; registration_endpoint: string }
     expect(as.code_challenge_methods_supported).toEqual(['S256'])
     expect(as.registration_endpoint).toBe('http://127.0.0.1:5174/oauth/register')
   })
@@ -234,7 +234,7 @@ describe('OAuth for /mcp', () => {
     const ctx = setup()
     const { clientId, tokens } = await connect(ctx)
     const H = { 'x-zendo': '1', host: '127.0.0.1:5174' }
-    const list = await (await ctx.app.request('/api/mcp/connections', { headers: H })).json()
+    const list = (await (await ctx.app.request('/api/mcp/connections', { headers: H })).json()) as { connections: unknown[] }
     expect(list.connections).toMatchObject([{ id: clientId, name: 'Claude', user: 'local' }])
     expect((await ctx.app.request(`/api/mcp/connections/${clientId}`, { method: 'DELETE', headers: H })).status).toBe(200)
     expect((await callMcp(ctx.app, tokens.access_token)).status).toBe(401)

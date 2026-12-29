@@ -170,7 +170,7 @@ describe('TRMNL plugin flow', () => {
     expect((await markup(app, 'token-abc')).status).toBe(401)
     const ok = await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-abc'), body: JSON.stringify({ user: { email: 'n@example.de', uuid: 'u1', plugin_setting_id: 42 } }) })
     expect(ok.status).toBe(200)
-    const screens = await (await markup(app, 'token-abc')).json()
+    const screens = (await (await markup(app, 'token-abc')).json()) as Record<string, string>
     expect(Object.keys(screens).sort()).toEqual(['markup', 'markup_half_horizontal', 'markup_half_vertical', 'markup_quadrant'])
     expect(screens.markup).toContain('Zeitplan')
     expect((await markup(app, 'wrong')).status).toBe(401)
@@ -181,7 +181,7 @@ describe('TRMNL plugin flow', () => {
     const request = /name="request" value="([^"]+)"/.exec(manageHtml)![1]
     const saved = await app.request('/trmnl/manage', { method: 'POST', headers: { ...host, 'content-type': 'application/x-www-form-urlencoded' }, body: `request=${request}&view=week` })
     expect(await saved.text()).toContain('https://trmnl.com/plugin_settings/42/edit?force_refresh=true')
-    expect((await (await markup(app, 'token-abc')).json()).markup).toContain('KW 44')
+    expect(((await (await markup(app, 'token-abc')).json()) as Record<string, string>).markup).toContain('KW 44')
 
     expect((await app.request('/trmnl/uninstalled', { method: 'POST', headers: bearer('token-abc'), body: '{"user_uuid":"u1"}' })).status).toBe(200)
     expect((await markup(app, 'token-abc')).status).toBe(401)

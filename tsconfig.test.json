@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.server.json",
+  "include": ["server/**/*.ts", "e2e/**/*.ts", "playwright.config.ts"],
+  "exclude": []
+}

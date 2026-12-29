@@ -248,7 +248,7 @@ export default function ClarifyPage() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }) // eslint-disable-line react-hooks/exhaustive-deps
+  })
 
   if (!item) {
     return (

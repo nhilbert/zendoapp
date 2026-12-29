@@ -64,9 +64,9 @@ export type VisibleEvent = CalendarEvent & { masked?: boolean }
 export function useVisibleEvents(): VisibleEvent[] {
   const events = useStore((s) => s.events)
   const hide = useHidePrivate()
-  const { t, i18n } = useTranslation()
+  const { t } = useTranslation()
   return useMemo(
     () => (hide ? events.map((e) => (e.private ? { ...e, title: t('privacy.privateEvent'), location: undefined, joinUrl: undefined, masked: true } : e)) : events),
-    [events, hide, t, i18n.language],
+    [events, hide, t],
   )
 }

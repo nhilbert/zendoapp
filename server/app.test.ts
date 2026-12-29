@@ -8,6 +8,8 @@ import { createApp } from './app.ts'
 
 const H = { 'x-zendo': '1', host: '127.0.0.1:5174', 'content-type': 'application/json' }
 
+const json = async <T,>(res: Response) => (await res.json()) as T
+
 describe('API', () => {
   const app = createApp({ repo: new Repo(openDb(':memory:')) })
   it('rejects requests without the Zendo header or from foreign origins', async () => {
@@ -43,20 +45,20 @@ describe('API', () => {
     expect((await hosted.request('/api/health')).status).toBe(200)
   })
   it('round-trips state and changes', async () => {
-    const empty = await (await app.request('/api/state', { headers: H })).json()
+    const empty = await json<{ initialized: boolean }>(await app.request('/api/state', { headers: H }))
     expect(empty.initialized).toBe(false)
     const put = await app.request('/api/state', { method: 'PUT', headers: H, body: JSON.stringify({ version: 4, inbox: [], projects: [], tasks: [{ id: 't', title: 'x' }], events: [], blocks: [], reviews: [] }) })
     expect(put.status).toBe(200)
     const post = await app.request('/api/changes', { method: 'POST', headers: H, body: JSON.stringify({ upserts: { tasks: [{ id: 'u', title: 'y' }] }, deletes: { tasks: ['t'] } }) })
-    expect((await post.json()).upserted).toBe(1)
-    const state = await (await app.request('/api/state', { headers: H })).json()
+    expect((await json<{ upserted: number }>(post)).upserted).toBe(1)
+    const state = await json<{ initialized: boolean; tasks: unknown[] }>(await app.request('/api/state', { headers: H }))
     expect(state.initialized).toBe(true)
     expect(state.tasks).toEqual([{ id: 'u', title: 'y' }])
     const bad = await app.request('/api/changes', { method: 'POST', headers: H, body: JSON.stringify({ upserts: { tasks: [{ nope: 1 }] } }) })
     expect(bad.status).toBe(400)
     const capture = await app.request('/api/inbox', { method: 'POST', headers: H, body: JSON.stringify({ text: 'from curl' }) })
     expect(capture.status).toBe(201)
-    expect((await (await app.request('/api/state', { headers: H })).json()).inbox[0].text).toBe('from curl')
+    expect((await json<{ inbox: { text: string }[] }>(await app.request('/api/state', { headers: H }))).inbox[0].text).toBe('from curl')
   })
   it('answers a server error without its internal message', async () => {
     const repo = new Repo(openDb(':memory:'))
@@ -70,10 +72,10 @@ describe('API', () => {
   it('answers 503 not_configured for the calendar when no app registration exists', async () => {
     const { calendarService } = await import('./calendar.ts')
     const repo = new Repo(openDb(':memory:'))
-    const withCal = createApp({ repo, calendar: calendarService({ timezone: 'UTC', dataDir: '/tmp' }, repo).routes })
+    const withCal = createApp({ repo, calendar: calendarService({ timezone: 'UTC', dataDir: '/tmp', login: 'browser' }, repo).routes })
     const res = await withCal.request('/api/calendar/status', { headers: H })
     expect(res.status).toBe(503)
-    expect((await res.json()).error).toBe('not_configured')
+    expect((await json<{ error: string }>(res)).error).toBe('not_configured')
   })
 })
 

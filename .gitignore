@@ -4,6 +4,8 @@ dist/
 dist-ssr/
 *.local
 *.tsbuildinfo
+test-results/
+playwright-report/
 
 # Private data – NEVER commit personal data, calendars, tokens or exports
 data/
@@ -22,6 +24,8 @@ data/
 *.tokens.json
 msal-cache*.json
 exports/
+zendo-export-*.json
+zendo-before-first-sync*.json
 backups/
 
 # Logs
