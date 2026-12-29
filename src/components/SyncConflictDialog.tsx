@@ -2,9 +2,13 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useSync, type Side } from '@/store/useSync'
 import type { TitleList } from '@/domain/snapshot'
+import { useHidePrivate } from '@/store/visible'
 import { resolveConflict } from '@/sync/server'
 import { useLocale } from './TaskBits'
 import { Button, Modal } from './ui'
+
+/** A sentence as a button: takes a second line where the screen is narrow. */
+const LONG = 'h-auto! min-h-9 whitespace-normal! py-2'
 
 /**
  * Asks which side to keep when this browser and the server hold data that does not come from each other. The
@@ -13,6 +17,7 @@ import { Button, Modal } from './ui'
 export default function SyncConflictDialog() {
   const { t } = useTranslation()
   const locale = useLocale()
+  const hide = useHidePrivate()
   const status = useSync((s) => s.status)
   const conflict = useSync((s) => s.conflict)
   const [busy, setBusy] = useState(false)
@@ -34,8 +39,10 @@ export default function SyncConflictDialog() {
   }
   const line = (c: Side) => `${c.projects} ${t('nav.projects')} · ${c.tasks} ${t('project.tasks')} · ${c.inbox} ${t('nav.inbox')}`
   const last = (iso: string | null) => (iso ? t('sync.lastChange', { time: new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) }) : '')
-  const difference = (label: string, { titles, count }: TitleList) => {
+  const difference = (label: string, side: TitleList) => {
+    const { count } = side
     if (!count) return null
+    const titles = hide ? side.publicTitles : side.titles
     const more = count - titles.length
     return (
       <div>
@@ -47,7 +54,7 @@ export default function SyncConflictDialog() {
     )
   }
   return (
-    <Modal open onClose={() => {}} width="max-w-xl">
+    <Modal open onClose={() => {}} label={t('sync.conflictTitle')} width="max-w-xl">
       <h2 className="text-[17px] font-medium">{t('sync.conflictTitle')}</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
         {conflict.reason === 'database' ? t('sync.conflictDatabase') : conflict.reason === 'import' ? t('sync.conflictImport') : t('sync.conflictBody')}
@@ -89,10 +96,10 @@ export default function SyncConflictDialog() {
         </div>
       ) : (
         <div className="mt-5 flex flex-col gap-2">
-          <Button variant="primary" disabled={busy} onClick={() => void choose('server')}>
+          <Button variant="primary" className={LONG} disabled={busy} onClick={() => void choose('server')}>
             {t('sync.keepServer')}
           </Button>
-          <Button disabled={busy} onClick={() => setConfirming(true)}>
+          <Button className={LONG} disabled={busy} onClick={() => setConfirming(true)}>
             {t('sync.keepBrowser')}
           </Button>
         </div>

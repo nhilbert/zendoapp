@@ -39,7 +39,7 @@ export default function TaskDrawer() {
   const statusLabel = (s: TaskStatus) => t(`status.${s}`)
 
   return (
-    <Drawer open onClose={close}>
+    <Drawer open onClose={close} label={task.title || t('common.noTitle')}>
       <div className="mb-5 flex items-start gap-3">
         <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[7px]" />
         <textarea

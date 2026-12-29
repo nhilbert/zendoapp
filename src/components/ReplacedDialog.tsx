@@ -91,7 +91,7 @@ export default function ReplacedDialog() {
   }
 
   return (
-    <Modal open onClose={close} width="max-w-lg">
+    <Modal open onClose={close} label={t('sync.replacedTitle')} width="max-w-lg">
       <h2 className="text-[17px] font-medium">{t('sync.replacedTitle')}</h2>
       <ul className="mt-4 flex flex-col divide-y divide-line">
         {replaced.map((r) => {

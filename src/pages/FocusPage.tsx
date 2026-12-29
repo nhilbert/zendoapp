@@ -9,7 +9,7 @@ import { blocksOn, eventsOn, isOpen, nextActionOf, safeTimes, sortTasks } from '
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
 import { useProjectTasks, useVisibleEvents } from '@/store/visible'
-import { Button, Checkbox, SectionLabel, Textarea, isTyping } from '@/components/ui'
+import { Button, Checkbox, SectionLabel, Textarea, dialogOpen, isTyping } from '@/components/ui'
 import { ProjectDot, TaskMeta, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { useToday } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
@@ -57,8 +57,7 @@ export default function FocusPage() {
     // Capture phase: runs before the shell's Escape handler, so an open dialog is closed first instead of ending focus.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.metaKey || e.ctrlKey || e.altKey) return
-      const ui = useUi.getState()
-      if (ui.captureOpen || ui.taskId || ui.event) return
+      if (dialogOpen()) return
       if (isTyping(e.target)) {
         ;(e.target as HTMLElement).blur()
         return

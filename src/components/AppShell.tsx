@@ -12,7 +12,7 @@ import ReplacedDialog from './ReplacedDialog'
 import MobileNav from './MobileNav'
 import SyncNotice from './SyncNotice'
 import UndoLine from './UndoLine'
-import { Kbd, cx, isTyping } from './ui'
+import { Kbd, cx, isTyping, modalOpen } from './ui'
 
 const NAV = [
   { to: '/today', key: 'nav.today', icon: Sun, shortcut: 't' },
@@ -61,7 +61,7 @@ export default function AppShell() {
       }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
         // in a field the browser undoes the typing
-        if (isTyping(e.target) || !useStore.getState().lastDeletion) return
+        if (isTyping(e.target) || modalOpen() || !useStore.getState().lastDeletion) return
         e.preventDefault()
         useStore.getState().undoDeletion()
         return
@@ -72,6 +72,7 @@ export default function AppShell() {
         return
       }
       if (isTyping(e.target)) return
+      if (e.key !== 'h' && modalOpen()) return
       if (pendingGo) {
         pendingGo = false
         const hit = NAV.find((n) => n.shortcut === e.key)

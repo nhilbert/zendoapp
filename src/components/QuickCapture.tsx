@@ -30,7 +30,7 @@ export default function QuickCapture() {
   }
 
   return (
-    <Modal open={open} onClose={close} width="max-w-xl" top="pt-4 md:pt-[18vh]">
+    <Modal open={open} onClose={close} label={t('capture.button')} width="max-w-xl" top="pt-4 md:pt-[18vh]">
       <textarea
         ref={ref}
         value={text}

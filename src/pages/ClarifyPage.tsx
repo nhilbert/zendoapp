@@ -10,7 +10,7 @@ import { isValidEventTimes } from '@/components/EventDialog'
 import { nextActionOf } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useHidePrivate, useVisibleProjects } from '@/store/visible'
-import { Button, Checkbox, DateInput, Empty, Field, Input, Segmented, Select, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, DateInput, Empty, Field, Input, Segmented, Select, Textarea, cx, dialogOpen } from '@/components/ui'
 import { PlannedDateInput, fmtEstimate } from '@/components/TaskBits'
 import { aiErrorText } from '@/ai/errors'
 import { NoAiKey, suggestClarification, type ClarifySuggestion } from '@/ai'
@@ -271,7 +271,7 @@ export default function ClarifyPage() {
   // Keyboard: 1–5 choose, 6 trash, a auto, Enter takes the proposal (step 1); Escape goes back (step 2).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return
       if (step === 'form') {
         // Escape goes back even while typing in a field.
         if (e.key === 'Escape') setStep('kind')

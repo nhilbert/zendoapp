@@ -92,7 +92,7 @@ export default function EventDialog() {
   }
 
   return (
-    <Modal open onClose={close}>
+    <Modal open onClose={close} label={existing ? existing.title || t('common.noTitle') : t('event.new')}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
