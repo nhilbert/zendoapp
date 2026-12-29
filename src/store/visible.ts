@@ -50,6 +50,13 @@ export function useVisibleBlocks(): PlanBlock[] {
   return useMemo(() => visibleBlocks(blocks, projects, hide), [blocks, projects, hide])
 }
 
+/** The blocks that take time from a day, hidden private ones included: for dayCapacity only, not to be listed. */
+export function useCountedBlocks(): PlanBlock[] {
+  const blocks = useStore((s) => s.blocks)
+  const projects = useStore((s) => s.projects)
+  return useMemo(() => visibleBlocks(blocks, projects, false), [blocks, projects])
+}
+
 /**
  * Tasks for one project's own pages (project, focus). In a private project, opened on purpose, all of them;
  * in any other its private tasks are left out while hiding, and `hiddenNext` says that one of them is the next action.

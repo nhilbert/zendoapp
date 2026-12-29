@@ -10,7 +10,7 @@ import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowH
 import { blocksOn, dayCapacity, eventsOn, isBlocking, isOverplanned, tasksDueOn, visibleBlocks, type DayCapacity } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { CalendarNotice } from '@/components/CalendarNotice'
-import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { useCountedBlocks, useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { Button, IconButton, PageHeader, cx, useIsPhone } from '@/components/ui'
@@ -302,7 +302,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
   const projectMap = useProjectMap()
   const activeProjects = projects.filter((p) => p.status === 'active')
 
-  const cap = dayCapacity(date, settings, events, blocks, tasks)
+  const cap = dayCapacity(date, settings, events, useCountedBlocks(), tasks)
   const dayEvents = eventsOn(events, date)
   const dayBlocks = blocksOn(blocks, date)
   const due = tasksDueOn(tasks, date).filter((x) => x.status !== 'done')
@@ -350,7 +350,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
           <div className={cx('text-[11px] uppercase tracking-wide', isToday ? 'text-accent' : 'text-ink-3')}>{fmtWeekday(date, locale)}</div>
           <div className={cx('tnum text-[18px] leading-tight', isToday ? 'font-medium text-accent' : 'text-ink')}>{Number(date.slice(8, 10))}</div>
         </Link>
-        {!compact && cap.isWorkDay && <DayLoad cap={cap} />}
+        {!compact && cap.isWorkDay && <DayLoad cap={cap} shown={dayBlocks} />}
       </div>
       <div className="min-w-0 flex-1">
         {!compact && (
@@ -393,9 +393,9 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
 
 /**
  * The day's load under the date: a small ring (meetings grey, planned blocks in their project colour with the
- * project's own meetings darker, the rest unplanned) and the unplanned hours next to it; amber when overplanned.
+ * project's own meetings darker, blocks of hidden private projects grey like meetings, the rest unplanned) and the unplanned hours next to it; amber when overplanned.
  */
-function DayLoad({ cap }: { cap: DayCapacity }) {
+function DayLoad({ cap, shown }: { cap: DayCapacity; shown: PlanBlock[] }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
@@ -410,8 +410,9 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
     stops.push(`${color} ${at}% ${to}%`)
     at = to
   }
-  add('var(--ink-3)', cap.uncoveredMeetingMinutes)
-  for (const b of cap.blocks) {
+  const isShown = (b: { id: string }) => shown.some((x) => x.id === b.id)
+  add('var(--ink-3)', cap.uncoveredMeetingMinutes + cap.blocks.reduce((sum, b) => sum + (isShown(b) ? 0 : b.minutes), 0))
+  for (const b of cap.blocks.filter(isShown)) {
     const color = `var(--c-${(b.projectId && projectMap.get(b.projectId)?.color) || 'neutral'})`
     add(`color-mix(in oklab, ${color} 60%, var(--ink))`, b.meetingMinutes)
     add(color, b.minutes - b.meetingMinutes)
@@ -421,7 +422,7 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
   const hole = 'radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px))'
   const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
   return (
-    <div className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
+    <div data-testid="day-load" className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
       {/* the outline sits on a wrapper: the mask would cut it off the ring itself */}
       <span aria-hidden className={cx('shrink-0 rounded-full', over && 'outline outline-[1.5px] outline-offset-1 outline-amber')}>
         <span className="block h-5 w-5 rounded-full" style={{ background: `conic-gradient(${stops.join(', ')})`, mask: hole, WebkitMask: hole }} />

@@ -61,7 +61,7 @@ interface Data {
   reviews: Review[]
   settings: Settings
   /** With hidePrivate: what the agent may not see, still needed so the rules hold across all records. */
-  hidden: { projects: Project[]; tasks: Task[] }
+  hidden: { projects: Project[]; tasks: Task[]; blocks: PlanBlock[] }
 }
 type Writable = 'inbox' | 'projects' | 'tasks' | 'blocks' | 'reviews'
 const WRITABLE: Writable[] = ['inbox', 'projects', 'tasks', 'blocks', 'reviews']
@@ -149,7 +149,7 @@ export class Ops {
       blocks: s.blocks as unknown as PlanBlock[],
       reviews: s.reviews as unknown as Review[],
       settings: { ...DEFAULT_SETTINGS, ...(s.settings ?? {}) },
-      hidden: { projects: [], tasks: [] },
+      hidden: { projects: [], tasks: [], blocks: [] },
     }
     if (!this.hidePrivate) return data
     // Hidden records never enter `before`, so a write can neither change nor delete them (except the next-action rule, see write).
@@ -157,7 +157,7 @@ export class Ops {
     return {
       ...data,
       ...visibleData(data, { hidePrivate: true, maskTitle: 'private' }),
-      hidden: { projects: data.projects.filter((p) => p.private), tasks: data.tasks.filter((t) => isPrivate(t, ids)) },
+      hidden: { projects: data.projects.filter((p) => p.private), tasks: data.tasks.filter((t) => isPrivate(t, ids)), blocks: data.blocks.filter((b) => isPrivate(b, ids)) },
     }
   }
 
@@ -618,13 +618,18 @@ export class Ops {
     return d.tasks.filter((t) => !t.projectId || workable.has(t.projectId))
   }
 
+  /** The blocks to list, and the hidden ones that take time from their day all the same. */
+  private planBlocks(d: Data): { blocks: PlanBlock[]; hidden: PlanBlock[] } {
+    return { blocks: visibleBlocks(d.blocks, d.projects, false), hidden: visibleBlocks(d.hidden.blocks, d.hidden.projects, false) }
+  }
+
   day(date: ISODate = this.today()) {
     checkDate(date, 'date')
     const d = this.read()
     const today = this.today()
-    const blocks = visibleBlocks(d.blocks, d.projects, false)
+    const { blocks, hidden } = this.planBlocks(d)
     const tasks = this.workable(d)
-    const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
+    const cap = dayCapacity(date, d.settings, d.events, [...blocks, ...hidden], tasks)
     const load = dayLoad(date, { today, now: this.now() }, d.settings, d.events, tasks)
     const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortForDay(a, b))
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
@@ -647,6 +652,7 @@ export class Ops {
         overMinutes: load.over || undefined,
         fullDay: cap.fullDay,
         overplanned: isOverplanned(cap),
+        includesPrivateBlocks: blocksOn(hidden, date).length > 0 || undefined,
       },
       events: eventsOn(d.events, date).map((e) => this.eventView(d, e)),
       blocks: blocksOn(blocks, date).map((b) => this.blockView(d, b)),
@@ -664,7 +670,7 @@ export class Ops {
     checkDate(start, 'start')
     if (!(days >= 1 && days <= 28)) throw new BadRequest('days must be 1–28')
     const d = this.read()
-    const blocks = visibleBlocks(d.blocks, d.projects, false)
+    const { blocks, hidden } = this.planBlocks(d)
     const tasks = this.workable(d)
     const range = rangeISO(start, days)
     const end = range[range.length - 1]
@@ -672,7 +678,7 @@ export class Ops {
       from: start,
       to: end,
       days: range.map((date) => {
-        const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
+        const cap = dayCapacity(date, d.settings, d.events, [...blocks, ...hidden], tasks)
         const events = eventsOn(d.events, date).filter((e) => (e.availability ?? 'busy') !== 'free')
         return compact({
           date,
@@ -684,6 +690,7 @@ export class Ops {
           unplannedMinutes: cap.isWorkDay ? cap.freeMinutes : undefined,
           overplanned: isOverplanned(cap) || undefined,
           fullDay: cap.fullDay || undefined,
+          includesPrivateBlocks: blocksOn(hidden, date).length > 0 || undefined,
         })
       }),
       deadlines: tasks

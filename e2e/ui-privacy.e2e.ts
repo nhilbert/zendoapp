@@ -101,3 +101,18 @@ test('the list of replaced changes names no private item while hiding', async ({
   await expect(page.getByText('Details stehen hier, sobald Privates sichtbar ist.')).toBeVisible()
   expect(await everything(page)).not.toMatch(SECRETS)
 })
+
+test('time blocked for a hidden private project stays in the day’s load, without a name or colour', async ({ page, zendo }) => {
+  const block = (id: string, projectId: string) => ({ id, date: today(), projectId, size: 0.5 })
+  const everyDay = { ...settings, workDays: [1, 2, 3, 4, 5, 6, 7] }
+  await zendo.change({ projects: [project('home', { name: 'Geheimprojekt', color: 'sage', private: true })], blocks: [block('b1', 'home')] }, { settings: everyDay })
+  await page.goto(`${zendo.url}/week`)
+  const load = page.locator(`div:has(> a[href="/today?date=${today()}"]) > [data-testid="day-load"]`)
+  await expect(page.getByText('Geheimprojekt').first()).toBeVisible()
+  const text = await load.innerText()
+  expect(await load.innerHTML()).toContain('--c-sage')
+  await page.keyboard.press('h')
+  await expect(page.getByText('Geheimprojekt')).toHaveCount(0)
+  expect(await load.innerText()).toBe(text)
+  expect(await load.innerHTML()).not.toContain('--c-')
+})

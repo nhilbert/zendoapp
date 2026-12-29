@@ -61,6 +61,14 @@ describe('TRMNL screens', () => {
     expect(markup.match(/zw-long/g)?.length).toBe(week(STATE).match(/zw-long/g)?.length)
   })
 
+  it('time blocked for a private project counts in the week, without its name', () => {
+    const left = (state: DisplayState) => renderScreens('week', state, TODAY, '08:15').markup.match(/[\d,]+ h unverplant/g)
+    const visible = { ...STATE, settings: { ...STATE.settings, hidePrivate: false } }
+    expect(left(STATE)).toEqual(left(visible))
+    expect(left(STATE)).not.toEqual(left({ ...STATE, blocks: STATE.blocks.filter((b) => b.projectId !== 'home') }))
+    expect(renderScreens('week', STATE, TODAY, '08:15').markup).not.toContain('Umzug')
+  })
+
   it('shows private items when the app shows them', () => {
     const shown = { ...STATE, settings: { ...STATE.settings, hidePrivate: false } }
     const todos = renderScreens('todos', shown, TODAY, '08:15').markup

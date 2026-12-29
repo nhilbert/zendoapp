@@ -168,7 +168,7 @@ Checklist after deploying:
 | `ZENDO_ALLOW_INSECURE` | off | `1`: start although the server is reachable from outside and the setup is incomplete. Closed test networks only. |
 | `ZENDO_OAUTH_REDIRECTS` | – | Extra redirect URIs clients may register, comma-separated. Claude's callbacks and loopback are always allowed. |
 | `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. Hosted at least 32 characters. |
-| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments (flagged, or of a private project) show as "private" with their time only. Applies to all connections, over HTTP and stdio. |
+| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it (the time blocked for them still counts in the plan, marked `includesPrivateBlocks`); private appointments (flagged, or of a private project) show as "private" with their time only. Applies to all connections, over HTTP and stdio. |
 | `ZENDO_PUBLIC_URL` | – | Public origin; becomes the OAuth issuer and the resource `…/mcp`. Must be exactly the URL entered in Claude. |
 | `ZENDO_ENV_FILE` | `.env` next to the program | Another file to read the variables from; set to nothing: none (used by the tests). |
 | `TZ` | system (UTC in the container) | Local date used for "today". Set `Europe/Berlin`. |
@@ -221,8 +221,8 @@ Conventions:
 
 | Tool | Kind | Parameters | What it does |
 |---|---|---|---|
-| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, block and `unplannedMinutes` for the whole day, overplanned; `meetingMinutes`, `plannedTaskMinutes`, `freeMinutes` and, when it is too much, `overMinutes` as on the Today page: for today counted from now, marked `fromNow`), the day's review notes. |
-| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, `unplannedMinutes` (not taken by meetings or blocks), overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
+| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, block and `unplannedMinutes` for the whole day, overplanned, `includesPrivateBlocks` when blocks of hidden private projects are part of it; `meetingMinutes`, `plannedTaskMinutes`, `freeMinutes` and, when it is too much, `overMinutes` as on the Today page: for today counted from now, marked `fromNow`), the day's review notes. |
+| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, `unplannedMinutes` (not taken by meetings or blocks), overplanned/full day, `includesPrivateBlocks`; deadlines in the range; active projects without a next action; work-week settings. |
 | `plan_add_block` | write | `date`, `project` (null = chores/admin), `size` (0.25 \| 0.5 \| 0.75 \| 1 day, default 0.5), `note` | Reserves part of a day for an active project. |
 | `plan_update_block` | destructive | `id`, `date`, `project`, `size`, `note` | Moves, resizes or reassigns a block. |
 | `plan_remove_block` | destructive | `id` | Removes a block. |

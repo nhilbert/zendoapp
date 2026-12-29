@@ -54,6 +54,8 @@ interface DisplayData {
   allTasks: Task[]
   events: VisibleEvent[]
   blocks: PlanBlock[]
+  /** hidden ones included: only for what a day has left (dayCapacity) */
+  countedBlocks: PlanBlock[]
   settings: Settings
 }
 
@@ -70,6 +72,7 @@ export function displayData(state: DisplayState, busy: string): DisplayData {
     tasks: data.tasks.filter((t) => !t.projectId || workable.has(t.projectId)),
     allTasks: state.tasks,
     blocks: visibleBlocks(state.blocks, state.projects, hide),
+    countedBlocks: visibleBlocks(state.blocks, state.projects, false),
     events: data.events,
     settings: safeTimes({ ...DEFAULT_SETTINGS, ...state.settings }),
   }
@@ -207,7 +210,7 @@ function todos(c: Ctx, view: { width: number; height: number }, compact: boolean
   const rows = [...timed, ...untimed, ...leftovers, ...cands.overdue, ...cands.due].map(taskRow)
   // A missing next action is a hint, not a task: no checkbox, but aligned with the rows above.
   const next = cands.fromBlocks.map(({ project: p, task }) => (task ? row(true, task.title, { project: p.name }) : row(false, t('today.nextMissing', { project: p.name }))))
-  const cap = dayCapacity(today, d.settings, d.events, d.blocks, d.tasks)
+  const cap = dayCapacity(today, d.settings, d.events, d.countedBlocks, d.tasks)
   let body = compact ? '' : head(longDate(c), t('week.planned', { hours: fmtHours(cap.plannedTaskMinutes, c.locale) }))
   if (!rows.length && !next.length) return body + `<div class="z-empty">${esc(t('trmnl.noTodos'))}</div>`
   const budget = view.height - 40 - 20 - (compact ? 0 : HEAD_H)
@@ -301,7 +304,7 @@ function weekDays(c: Ctx, count: number): ISODate[] {
   const out: ISODate[] = []
   for (let i = 0; out.length < count && i < 21; i++) {
     const date = addDaysISO(c.today, i)
-    const cap = dayCapacity(date, c.d.settings, c.d.events, c.d.blocks, c.d.tasks)
+    const cap = dayCapacity(date, c.d.settings, c.d.events, c.d.countedBlocks, c.d.tasks)
     if (cap.isWorkDay || blocksOn(c.d.blocks, date).length || eventsOn(c.d.events, date).some(isBlocking)) out.push(date)
   }
   return out
@@ -361,7 +364,7 @@ function fit(entries: Entry[], width: number, maxLines: number, t: Translate): s
 
 function dayPlan(c: Ctx, date: ISODate) {
   const { d, t, locale } = c
-  const cap = dayCapacity(date, d.settings, d.events, d.blocks, d.tasks)
+  const cap = dayCapacity(date, d.settings, d.events, d.countedBlocks, d.tasks)
   const status = cap.fullDay
     ? t('week.fullDayShort')
     : isOverplanned(cap)

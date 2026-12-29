@@ -131,6 +131,30 @@ describe('Ops', () => {
   })
 })
 
+describe('time blocked for a hidden private project', () => {
+  it('counts in plan_day and plan_week and is said to, without any detail', () => {
+    const { repo, ops } = setup()
+    const home = ops.projectCreate({ name: 'Family', private: true }) as { id: string }
+    ops.projectCreate({ name: 'Work' })
+    ops.blockAdd(TODAY, home.id, 1, 'Trip')
+    ops.blockAdd('2026-10-21', 'Work', 0.5)
+    const hidden = new Ops(repo, { today: () => TODAY, now: () => '09:00', hidePrivate: true })
+    const [seen, agent] = [ops.day(TODAY), hidden.day(TODAY)]
+    expect(agent.capacity).toEqual({ ...seen.capacity!, includesPrivateBlocks: true })
+    expect(agent.blocks).toBeUndefined()
+    const days = hidden.week(TODAY, 2).days
+    expect(days.map((d) => [d.unplannedMinutes, d.includesPrivateBlocks, d.blocks?.length ?? 0])).toEqual([[seen.capacity!.unplannedMinutes, true, 0], [ops.week(TODAY, 2).days[1].unplannedMinutes, undefined, 1]])
+    expect(JSON.stringify([agent, hidden.week(TODAY, 2)])).not.toMatch(/Family|Trip/)
+    // what still fits is judged with it
+    hidden.blockAdd(TODAY, 'Work', 1)
+    expect(hidden.day(TODAY).capacity!.overplanned).toBe(true)
+    // an archived project's blocks are history, private or not
+    ops.projectUpdate(home.id, { status: 'archived' })
+    expect(hidden.day(TODAY).capacity).toEqual(ops.day(TODAY).capacity)
+    expect(hidden.day(TODAY).capacity!.includesPrivateBlocks).toBeUndefined()
+  })
+})
+
 describe('Ops review fixes', () => {
   it('files a task into a project without replacing its next action, unless the agent asks for it', () => {
     const { repo, ops } = setup()

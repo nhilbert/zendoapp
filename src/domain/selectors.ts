@@ -113,8 +113,9 @@ export function blocksOn(blocks: PlanBlock[], date: ISODate): PlanBlock[] {
 }
 
 /**
- * Blocks that count in plans and capacity: blocks of archived projects are history and left out,
- * and with hidePrivate so are those of private projects. Week, Today and the AI proposal share this.
+ * Blocks in the plan: those of archived projects are history and left out. With hidePrivate also those of private
+ * projects: that is the list to show. What a day still has room for is always worked out without it (dayCapacity in
+ * Week, the TRMNL display, the agent's tools and the AI proposal): the time is taken, shown or not.
  */
 export function visibleBlocks(blocks: PlanBlock[], projects: Project[], hidePrivate: boolean): PlanBlock[] {
   const hidden = new Set(projects.filter((p) => p.status === 'archived' || (hidePrivate && p.private)).map((p) => p.id))
