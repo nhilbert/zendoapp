@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -55,6 +55,11 @@ export class Zendo {
   /** Writes records as another device would. */
   async change(upserts: Record<string, unknown[]>, rest: Record<string, unknown> = {}): Promise<Response> {
     return fetch(`${this.url}/api/changes`, { method: 'POST', headers: HEADERS, body: JSON.stringify({ upserts, deletes: {}, ...rest }) })
+  }
+
+  /** As if the data folder had not been mounted: the next start finds no database. */
+  loseData(): void {
+    for (const f of readdirSync(this.dataDir)) rmSync(path.join(this.dataDir, f), { recursive: true, force: true })
   }
 
   async dispose(): Promise<void> {

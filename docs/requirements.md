@@ -156,7 +156,7 @@ Priority: **M** must, **S** should, **C** could.
 ### 5.14 Settings and data
 - **SET-1 (M) [P]** Language (de/en), working hours, focus hours per full day, work days.
 - **SET-2 (M) [P]** Export/import all data as JSON; load fictional sample data; delete all data.
-- **SET-3 (M) [P]** Durable storage in a local SQLite file (`data/zendo.db`) with automatic daily backups; the browser keeps a cache and queues changes while the server is unreachable.
+- **SET-3 (M) [P]** Durable storage in a local SQLite file (`data/zendo.db`) with automatic daily backups; the browser keeps a cache and queues changes while the server is unreachable. Trouble with saving (offline, sign-in expired, server cannot store, new version) is visible on every page, on the phone as a dot on "More" and a line above the navigation; it is not a counter (NF-1). An import shows what is in the file before it replaces anything and reports success only once the server has confirmed it.
 - **SET-4 (S) [ ]** Theme: system / light / dark toggle (prototype follows the system).
 
 ## 6. Non-functional requirements
