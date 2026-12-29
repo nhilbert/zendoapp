@@ -28,9 +28,10 @@ export class Zendo {
     this.url = `http://127.0.0.1:${port}`
   }
 
-  async start(): Promise<void> {
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dataDir, TZ: 'Europe/Berlin', ZENDO_PORT: String(this.port), ZENDO_DATA_DIR: this.dataDir, ZENDO_ENV_FILE: '' }
-    this.proc = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
+  /** env: more settings for the server, e.g. { ZENDO_TRMNL: '1' }. */
+  async start(env: Record<string, string> = {}): Promise<void> {
+    const all: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dataDir, TZ: 'Europe/Berlin', ZENDO_PORT: String(this.port), ZENDO_DATA_DIR: this.dataDir, ZENDO_ENV_FILE: '', ...env }
+    this.proc = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], { env: all, stdio: ['ignore', 'ignore', 'inherit'] })
     for (let i = 0; i < 100; i++) {
       if (await fetch(`${this.url}/api/health`).then((r) => r.ok, () => false)) return
       await new Promise((r) => setTimeout(r, 100))

@@ -136,6 +136,7 @@ Priority: **M** must, **S** should, **C** could.
 - **CAL-8 (M) [P]** Budget window: only the part of a meeting inside the configurable window (default 07:00–19:00) counts against the day's budget; evening and early-morning events cost nothing.
 - **CAL-6 (M) [P]** Free/busy is respected: events shown as *free* (reminders, other people's holidays) are displayed muted and never block time; tentative, busy and out-of-office block. Manual events can be marked free.
 - **CAL-2 (M) [P]** Read-only sync through Microsoft Graph, run by the server at start and every 15 minutes (`/me/calendarView`, delegated `Calendars.Read`, auth code + PKCE via the local server, token cache outside the repo). Recurrences expanded by Graph.
+- **CAL-13 (M) [P]** An outdated calendar is visible: Today and Week show one quiet line when the Microsoft sign-in has expired or the last successful sync is more than two hours old; Settings names the reason and offers to sign in again without disconnecting.
 - **CAL-3 (S) [ ]** Fallback: published ICS feed polled by the local server (if app registration is not possible in the tenant).
 - **CAL-4 (C) [ ]** Write-back: create "focus" calendar entries from plan blocks so others see busy time.
 - **CAL-5 (S) [p]** Classify events by kind (online, in person, workshop, coaching) and link to projects; heuristics on import, editable.

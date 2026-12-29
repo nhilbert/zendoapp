@@ -397,6 +397,8 @@
     "model": "Model",
     "data": "Data",
     "dataHint": "The Zendo server stores everything in a SQLite database and keeps a copy every day. Export a JSON copy whenever you like.",
+    "backupLast": "Last backup copy: {{time}}",
+    "backupFailed": "The last backup copy failed. The server log says why.",
     "export": "Export JSON",
     "import": "Import JSON",
     "sample": "Load sample data",
@@ -427,6 +429,11 @@
     "importDone": "Data imported.",
     "importInvalid": "This file is not a Zendo export. Nothing was changed.",
     "m365NotConfigured": "Microsoft 365 is not configured: add MS_CLIENT_ID and MS_TENANT_ID to .env (see docs/outlook-setup.md) and restart.",
+    "m365Account": "Account {{account}}",
+    "m365SignInAgain": "Sign in again",
+    "m365SignInExpired": "Your Microsoft sign-in has expired. The calendar stays as it was until you sign in again.",
+    "m365Unreachable": "Microsoft could not be reached. Zendo tries again by itself.",
+    "m365Failed": "The sync failed ({{error}}). Zendo tries again by itself.",
     "aiServer": "The Zendo server uses {{provider}} with the key stored there: {{clarifyModel}} for Auto in Clarify, {{model}} for Propose in Week. Auto sends the inbox text and an overview of your active and planned projects (names, goals, notes, next action) and of your open and recently done tasks (titles, status, dates) – no task notes, no meetings. Propose sends project names, headline goals, due dates, open-work figures and free hours per day – no task or meeting titles. Private items only while they are shown.",
     "aiAuto": "Fetch a proposal automatically while clarifying",
     "aiAutoHint": "Sends each item (and the next one ahead) as soon as it shows up in Clarify – not only when you press a.",
@@ -542,6 +549,10 @@
     "dayBlocked": "{{size}} day blocked today ({{hours}})",
     "notBlocked": "Not blocked in today's week plan.",
     "unavailable": "This project is archived or no longer exists."
+  },
+  "calendarNotice": {
+    "stale": "Calendar: as of {{time}}",
+    "signIn": "Calendar: sign-in has expired"
   },
   "trmnl": {
     "todos": "To-dos",

@@ -9,6 +9,7 @@ import { BLOCK_SIZES, BLOCK_SIZE_LABEL } from '@/domain/types'
 import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO, todayISO } from '@/domain/dates'
 import { blocksOn, dayCapacity, eventsOn, isBlocking, isOverplanned, tasksDueOn, visibleBlocks, type DayCapacity } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, collision, useDndSensors } from '@/components/dnd'
@@ -135,6 +136,7 @@ export default function WeekPage() {
           </>
         }
       />
+      <CalendarNotice />
 
       {proposal && (
         <div className="card mb-6 flex flex-col gap-3 px-4 py-3 md:flex-row md:items-start">
