@@ -12,7 +12,7 @@ import type { DatabaseSync } from 'node:sqlite'
 import { openDb } from '../db.ts'
 import { Repo } from '../repo.ts'
 import { createApp } from '../app.ts'
-import type { InboxItem, Project, Review, Settings, Task } from '../../src/domain/types.ts'
+import type { CalendarEvent, InboxItem, Project, Review, Settings, Task } from '../../src/domain/types.ts'
 
 const SRC = fileURLToPath(new URL('../../src/', import.meta.url))
 const current = new AsyncLocalStorage<Tab>()
@@ -30,6 +30,9 @@ export class TestServer {
   app!: ReturnType<typeof createApp>
   /** answers a request instead of the server (e.g. a full disk), undefined: the server answers */
   intercept: ((method: string, path: string, body: string) => Response | undefined) | null = null
+  /** so many answers to writes get lost on the way back, after the server has carried them out; 'proxy': a 502 arrives instead */
+  loseAnswers = 0
+  lostAs: 'network' | 'proxy' = 'network'
   constructor(file = ':memory:') {
     this.use(openDb(file))
   }
@@ -95,6 +98,8 @@ export class Browser {
   /** false: like a browser without Web Locks */
   hasLocks = true
   online = true
+  /** characters the storage takes, as in a real browser (keys and values together) */
+  quota = Infinity
   constructor(server: TestServer) {
     this.server = server
   }
@@ -110,11 +115,16 @@ interface Store {
   projects: Project[]
   tasks: Task[]
   reviews: Review[]
+  events: CalendarEvent[]
   settings: Settings
+  fileInboxItem: (id: string) => void
   addInboxItem: (text: string) => InboxItem
   addTask: (input: Partial<Task> & { title: string }) => Task
   updateTask: (id: string, patch: Partial<Task>) => void
   deleteTask: (id: string) => void
+  completeTask: (id: string, done?: boolean) => void
+  deleteEvent: (id: string) => void
+  undoDeletion: () => void
   addProject: (input: { name: string }) => Project
   deleteProject: (id: string) => void
   updateSettings: (patch: Partial<Settings>) => void
@@ -155,7 +165,7 @@ export class Tab {
     // actions run as code of this tab
     return new Proxy(state, { get: (o, k) => (typeof o[k] === 'function' ? (...a: unknown[]) => this.run(() => o[k](...a)) : o[k]) }) as Store
   }
-  get state(): { status: string; pending: number; message?: string; replaced: Loose[]; quarantine: Loose[]; conflict?: Loose } {
+  get state(): { status: string; pending: number; message?: string; unstored?: boolean; missing?: { replaced: number; quarantine: number }; replaced: Loose[]; quarantine: Loose[]; conflict?: Loose } {
     return this.useSync.getState()
   }
   until(check: (tab: Tab) => boolean, what = String(check)): Promise<void> {
@@ -195,7 +205,12 @@ export function installBrowserGlobals(): void {
   const storage = () => here().browser.storage
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => storage().get(k) ?? null,
-    setItem: (k: string, v: string) => void (here().closed || storage().set(k, String(v))),
+    setItem: (k: string, v: string) => {
+      if (here().closed) return
+      const used = [...storage()].reduce((n, [key, value]) => n + (key === k ? 0 : key.length + value.length), 0)
+      if (used + k.length + String(v).length > here().browser.quota) throw new DOMException('The quota has been exceeded.', 'QuotaExceededError')
+      storage().set(k, String(v))
+    },
     removeItem: (k: string) => void (here().closed || storage().delete(k)),
     key: (i: number) => [...storage().keys()][i] ?? null,
     get length() {
@@ -220,6 +235,12 @@ export function installBrowserGlobals(): void {
     if (!server.up || !online) throw new TypeError('Failed to fetch')
     const instead = server.intercept?.(init.method ?? 'GET', path, String(init.body ?? ''))
     if (instead) return instead
-    return server.app.request(path, { method: init.method, body: init.body, headers: { ...(init.headers as Record<string, string>), host: '127.0.0.1:5174' } })
+    const answer = await server.app.request(path, { method: init.method, body: init.body, headers: { ...(init.headers as Record<string, string>), host: '127.0.0.1:5174' } })
+    if (init.method && server.loseAnswers > 0) {
+      server.loseAnswers -= 1
+      if (server.lostAs === 'proxy') return new Response('<h1>Bad Gateway</h1>', { status: 502 })
+      throw new TypeError('Failed to fetch')
+    }
+    return answer
   })
 }

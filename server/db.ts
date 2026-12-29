@@ -98,8 +98,9 @@ export function closeDb(db: DatabaseSync): void {
   db.close()
 }
 
-/** Runs fn inside a transaction; rolls back on throw. */
+/** Runs fn inside a transaction; rolls back on throw. Within another one it is part of that. */
 export function transaction<T>(db: DatabaseSync, fn: () => T): T {
+  if (db.isTransaction) return fn()
   db.exec('BEGIN IMMEDIATE')
   try {
     const out = fn()

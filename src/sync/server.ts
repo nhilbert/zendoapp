@@ -7,8 +7,8 @@ import { recordLabel, sameValue } from '@/domain/merge'
 import { COLLECTIONS, type Collection } from '@/domain/schema'
 import { type CheckedSnapshot, type Lists, compareSides, lastChangeOf, readSnapshot, sameContent, sharesHistory } from '@/domain/snapshot'
 import { withSingleNext } from '@/domain/taskRules'
-import { NotConfigured, OutdatedApp, RequestTimeout, ServiceUnavailable, SignInRequired, TooLarge, api } from './api'
-import { type Changes, type Identified, type Queue, addBeneath, addToQueue, countQueue, newQueue, queueToChanges, takeFrom } from './queue'
+import { NotConfigured, OutdatedApp, RequestTimeout, ServiceUnavailable, SignInRequired, TooLarge, api, isRefusal } from './api'
+import { type Changes, type Identified, type Packet, type Pending, addBeneath, addToQueue, combined, countQueue, newQueue, queueToChanges, takeFrom } from './queue'
 import { TabQueue } from './tabs'
 import { storage } from './storage'
 
@@ -26,6 +26,8 @@ import { storage } from './storage'
  *  - Each changed record carries the version it started from (its base), so the server merges it with
  *    what changed there meanwhile (src/domain/merge.ts) instead of overwriting; what the merge decided
  *    against one side is kept in useSync.replaced until the user has looked at it.
+ *  - Every send has a request id. When no answer comes, the same request is repeated until there is one, and the
+ *    server carries it out once (Repo.once); edits made meanwhile start from what was sent.
  *  - Unconfirmed changes are stored per window (tabs.ts); a window takes over those of windows that are gone.
  *  - A record the server refuses is set aside (useSync.quarantine), the others go on.
  * The browser cache (zustand persist) stays as an offline fallback.
@@ -49,6 +51,8 @@ interface Written {
   changedAt: string
   previousChangedAt?: string | null
   adjusted?: number
+  /** this request had arrived before; the answer is the one given then */
+  repeated?: true
   replaced?: Replaced[]
   rejected?: { collection: Collection | 'settings'; id: string; fields: string[] }[]
   dbId?: string
@@ -143,9 +147,16 @@ let importer: ((snap: CheckedSnapshot) => Promise<void>) | null = null
  */
 export const importSnapshot = (snap: CheckedSnapshot): Promise<void> => importer?.(snap) ?? Promise.reject(new ServiceUnavailable())
 
-/** A list kept in browser storage and mirrored in useSync. All windows share it, so it is read again before each change. */
-function storedList<T>(key: string, max: number, usable: (x: T) => boolean, show: (list: T[]) => void) {
+/**
+ * A list kept in browser storage and mirrored in useSync. All windows share it, so it is read again before each
+ * change. The oldest entries beyond `MAX_LISTED` go, and how many went is kept until the list is empty.
+ */
+const MAX_LISTED = 500
+function storedList<T>(name: 'replaced' | 'quarantine', usable: (x: T) => boolean) {
+  const key = `zendo.${name}`
+  let unstored: T[] | null = null // what the storage had no room for
   const load = (): T[] => {
+    if (unstored) return unstored
     try {
       const list = JSON.parse(storage.get(key) ?? '[]') as T[]
       return Array.isArray(list) ? list.filter((x) => !!x && usable(x)) : []
@@ -153,17 +164,25 @@ function storedList<T>(key: string, max: number, usable: (x: T) => boolean, show
       return []
     }
   }
-  const save = (list: T[]) => {
-    if (list.length) storage.set(key, JSON.stringify(list.slice(0, max)))
-    else storage.remove(key)
-    show(list.slice(0, max))
+  const missing = () => Number(storage.get(`${key}-missing`)) || 0
+  const show = () => useSync.getState().set({ [name]: load(), missing: { ...useSync.getState().missing, [name]: missing() } })
+  const save = (all: T[]): boolean => {
+    const list = all.slice(0, MAX_LISTED)
+    if (!list.length) storage.remove(`${key}-missing`)
+    else if (all.length > list.length) storage.set(`${key}-missing`, String(missing() + all.length - list.length))
+    unstored = null
+    if (!list.length) storage.remove(key)
+    else if (!storage.set(key, JSON.stringify(list))) unstored = list
+    show()
+    return !unstored
   }
   return {
     load,
-    /** Newest first; an entry with the same key replaces the older one. */
-    add: (incoming: T[], keyOf: (x: T) => string) => {
+    show,
+    /** Newest first; an entry with the same key replaces the older one. False: only this window knows them. */
+    add: (incoming: T[], keyOf: (x: T) => string): boolean => {
       const fresh = new Set(incoming.map(keyOf))
-      save([...incoming, ...load().filter((x) => !fresh.has(keyOf(x)))])
+      return save([...incoming, ...load().filter((x) => !fresh.has(keyOf(x)))])
     },
     remove: (entry: T) => save(load().filter((x) => !sameValue(x, entry))),
   }
@@ -172,16 +191,16 @@ const isCollection = (c: string) => (COLLECTIONS as readonly string[]).includes(
 
 /** What merges decided against one side, until the user has looked at it (kept across reloads). */
 export const REPLACED = 'zendo.replaced'
-const replacedList = storedList<Replaced>(REPLACED, 30, (r) => typeof r.id === 'string' && isCollection(r.collection), (replaced) => useSync.getState().set({ replaced }))
+const replacedList = storedList<Replaced>('replaced', (r) => typeof r.id === 'string' && isCollection(r.collection))
 const noteReplaced = (incoming: Replaced[]) => replacedList.add(incoming, (r) => `${r.collection}:${r.id}:${r.kind}:${(r.fields ?? []).join(',')}`)
 /** "Fine": forget a report. */
-export const dismissReplaced = (r: Replaced): void => replacedList.remove(r)
+export const dismissReplaced = (r: Replaced): void => void replacedList.remove(r)
 
 /** Records the server refused, until the user has dealt with them (kept across reloads). */
 export const QUARANTINE = 'zendo.quarantine'
-const quarantine = storedList<Quarantined>(QUARANTINE, 200, (q) => typeof q.id === 'string' && (q.collection === 'settings' || isCollection(q.collection)), (list) => useSync.getState().set({ quarantine: list }))
+const quarantine = storedList<Quarantined>('quarantine', (q) => typeof q.id === 'string' && (q.collection === 'settings' || isCollection(q.collection)))
 const setAside = (incoming: Omit<Quarantined, 'at'>[]) => quarantine.add(incoming.map((q) => ({ ...q, at: new Date().toISOString() })), (q) => `${q.collection}:${q.id}`)
-export const dismissQuarantine = (q: Quarantined): void => quarantine.remove(q)
+export const dismissQuarantine = (q: Quarantined): void => void quarantine.remove(q)
 
 /** Undo a merge decision through the store, so it syncs like any edit: restore the replaced values, or delete the kept record. */
 export function restoreReplaced(r: Replaced): void {
@@ -231,21 +250,14 @@ export function startSync(): () => void {
   let writes = 0 // confirmed sends; a pull that overlaps one is discarded
   let stopped = false
   let queue = newQueue()
-  let inflight: Changes | null = null // taken from the queue, sent, not yet confirmed
+  let sent: Packet[] = [] // taken from the queue and sent, oldest first; not answered yet
 
-  const queued = () => countQueue(queue)
-
-  /** Everything unconfirmed: queued and in flight. */
-  const unconfirmed = (): Queue => {
-    const all = newQueue()
-    const newer = queueToChanges(queue)
-    if (newer) addToQueue(all, newer)
-    if (inflight) addBeneath(all, inflight)
-    return all
-  }
+  /** Everything unconfirmed: on its way and queued. */
+  const unconfirmed = () => combined(sent, queue)
+  const queued = () => countQueue(unconfirmed())
 
   /** Mirror of everything unconfirmed in browser storage, so a reload cannot lose it. */
-  const persistPending = (): boolean => tab.store(queueToChanges(unconfirmed()))
+  const persistPending = (): boolean => tab.store(queued() ? { ...(queueToChanges(queue) ?? { upserts: {}, deletes: {} }), ...(sent.length ? { sent } : {}) } : null)
 
   const enqueue = (ch: Changes) => {
     addToQueue(queue, ch)
@@ -255,25 +267,51 @@ export function startSync(): () => void {
 
   const clearQueue = () => {
     queue = newQueue()
+    sent = []
     persistPending()
   }
 
-  /** Sends what is queued along with `send`; when that fails, it is queued again, beneath anything changed meanwhile. */
-  const sendQueued = async <T>(send: (ch: Changes | null) => Promise<T>, limit?: number): Promise<T> => {
-    const ch = takeFrom(queue, limit)
-    inflight = ch
+  const drop = (packet: Packet) => {
+    sent = sent.filter((p) => p !== packet)
+  }
+  /** The server has not carried it out: back into the queue, beneath anything changed meanwhile. */
+  const putBack = (packet: Packet) => {
+    drop(packet)
+    addBeneath(queue, packet.changes)
+    persistPending()
+  }
+
+  /**
+   * Replaces everything on the server. What is unconfirmed here is part of the snapshot or replaced by it, and gone
+   * once the server has confirmed; edits made meanwhile stay queued. Without an answer it asks whether the request arrived.
+   */
+  const putState = async (snapshot: unknown): Promise<Written> => {
+    const id = crypto.randomUUID()
+    const before = { sent, queue }
+    // Still unconfirmed, and stored as such, while the request is on its way.
+    const covered: Packet[] = [...sent, ...[queueToChanges(queue)].filter((ch) => ch !== null).map((changes) => ({ id: crypto.randomUUID(), changes }))]
+    sent = covered
+    queue = newQueue()
+    let r: Written
     try {
-      const r = await send(ch)
-      inflight = null
-      writes += 1
-      persistPending()
-      return r
+      r = await api<Written>('/api/state', { method: 'PUT', body: JSON.stringify(snapshot), headers: { 'x-zendo-request': id }, timeoutMs: 60000 }).catch(async (err) => {
+        if (isRefusal(err)) throw err
+        const { answer } = await api<{ answer: Written | null }>(`/api/requests/${id}`, { timeoutMs: 5000 }).catch(() => ({ answer: null }))
+        if (answer) return { ...answer, repeated: true as const }
+        throw err
+      })
     } catch (err) {
-      inflight = null
-      if (ch) addBeneath(queue, ch)
+      const newer = queueToChanges(queue)
+      sent = [...before.sent, ...sent.filter((p) => !covered.includes(p))]
+      queue = before.queue
+      if (newer) addToQueue(queue, newer)
       persistPending()
       throw err
     }
+    sent = sent.filter((p) => !covered.includes(p))
+    writes += 1
+    persistPending()
+    return r
   }
 
   /** Writes a state into the store, with the unconfirmed changes on top. */
@@ -305,7 +343,8 @@ export function startSync(): () => void {
   }
 
   /** Takes over the changes of a window that is gone; they show up here at once. Returns whether they are stored now. */
-  const takeOver = (ch: Changes): boolean => {
+  const takeOver = (ch: Pending): boolean => {
+    sent = [...sent, ...(ch.sent ?? []).filter((p) => !sent.some((x) => x.id === p.id))]
     const lost = addBeneath(queue, ch)
     if (lost.length) noteReplaced(lost)
     if (!queued()) return true
@@ -342,7 +381,7 @@ export function startSync(): () => void {
 
   /** What the server says about a write: is the state held here still the server's, what was decided against one side? */
   const acknowledge = (r: Written, upToDate: boolean) => {
-    if (upToDate && !r.adjusted) lastChangedAt = r.changedAt
+    if (upToDate && !r.adjusted && !r.repeated) lastChangedAt = r.changedAt
     else pullWanted = true
     if (r.replaced?.length) noteReplaced(r.replaced)
   }
@@ -352,7 +391,7 @@ export function startSync(): () => void {
     const { snapshot, unusable } = readSnapshot(useStore.getState().exportData())
     // A cache can hold a record twice or an unusable one: neither may keep all others from being saved.
     const once = Object.fromEntries(COLLECTIONS.map((c) => [c, [...new Map(snapshot![c].map((r) => [r.id, r])).values()]]))
-    const r = await sendQueued(() => api<Written>('/api/state', { method: 'PUT', body: JSON.stringify({ ...snapshot, ...once }), timeoutMs: 60000 }))
+    const r = await putState({ ...snapshot, ...once })
     if (unusable.length) setAside(unusable)
     acknowledge(r, !unusable.length)
     return r
@@ -373,35 +412,83 @@ export function startSync(): () => void {
     return flushRun ?? exclusive(sendAll)
   }
 
-  const sendChanges = async (ch: Changes | null): Promise<void> => {
-    const r = await api<Written>('/api/changes', { method: 'POST', body: JSON.stringify(ch) })
-    const rejected = r.rejected ?? []
-    if (rejected.length) {
-      const settings = { ...ch!.settings, ...ch!.settingsPatch } as Record<string, unknown>
-      setAside(
-        rejected.map((x) => {
-          const record = x.collection === 'settings' ? { [x.id]: settings[x.id] } : ch!.upserts[x.collection]?.find((u) => u.id === x.id)
-          return { ...x, label: x.collection === 'settings' ? x.id : recordLabel((record ?? { id: x.id }) as never), record }
-        }),
-      )
+  /** Moves what the server cannot store from a sent change to the list the user sees. False: that list could not be stored. */
+  const refuse = (ch: Changes, rejected: NonNullable<Written['rejected']>): boolean => {
+    const settings = { ...ch.settings, ...ch.settingsPatch } as Record<string, unknown>
+    for (const { collection: c, id } of rejected) {
+      // An edit made since started from a version the server does not have.
+      const later = c === 'settings' ? undefined : queue.bases.get(c)?.get(id)
+      if (later && c !== 'settings') later.record = ch.bases?.[c]?.[id]?.record ?? null
     }
+    return setAside(
+      rejected.map((x) => {
+        const record = x.collection === 'settings' ? { [x.id]: settings[x.id] } : ch.upserts[x.collection]?.find((u) => u.id === x.id)
+        const known = record ?? (x.collection === 'settings' ? undefined : ch.bases?.[x.collection]?.[x.id]?.record)
+        return { ...x, label: x.collection === 'settings' ? x.id : recordLabel((known ?? { id: x.id }) as never), record }
+      }),
+    )
+  }
+
+  /** One change that is too large by itself would keep all others from being sent: it is set aside like one the server refuses. */
+  const refuseTooLarge = ({ changes: ch }: Packet): boolean => {
+    for (const c of COLLECTIONS) {
+      const id = ch.upserts[c]?.[0]?.id ?? ch.deletes[c]?.[0]
+      if (id === undefined) continue
+      if (refuse(ch, [{ collection: c, id, fields: ['too_large'] }])) return true
+      quarantine.remove(quarantine.load()[0]) // it would be gone after a reload: then rather keep trying
+      return false
+    }
+    return false // all settings at once: nothing to show
+  }
+
+  const sendPacket = async (packet: Packet): Promise<void> => {
+    const ch = packet.changes
+    const r = await api<Written>('/api/changes', { method: 'POST', body: JSON.stringify(ch), headers: { 'x-zendo-request': packet.id } })
+    const rejected = r.rejected ?? []
+    if (rejected.length) refuse(ch, rejected)
+    drop(packet)
+    writes += 1
+    persistPending()
     // Only this send since the state we hold, stored as sent: still up to date. Otherwise pull what the others wrote.
     acknowledge(r, r.previousChangedAt === lastChangedAt && !rejected.length)
+  }
+
+  /** The next request: one that got no answer yet comes first, unchanged. */
+  const nextPacket = (limit: number): { packet: Packet; first: boolean } | null => {
+    if (sent.length) return { packet: sent[0], first: false }
+    const changes = takeFrom(queue, limit)
+    if (!changes) return null
+    const packet = { id: crypto.randomUUID(), changes }
+    sent = [packet]
+    persistPending() // with its id: also after a crash it is sent again as the same request
+    return { packet, first: true }
   }
 
   const sendAll = async (): Promise<void> => {
     try {
       let limit = Infinity
-      do {
-        const size = Math.min(queued(), limit)
-        if (!size) break
+      for (let next = nextPacket(limit); next; next = nextPacket(limit)) {
+        const { packet, first } = next
         try {
-          await sendQueued(sendChanges, limit)
+          await sendPacket(packet)
         } catch (err) {
+          const size = countQueue(combined([packet], newQueue()))
+          // Too large is refused before it is read, every time. After an earlier send without an answer, other refusals say nothing about that one.
+          const notDone = err instanceof TooLarge || (first && isRefusal(err))
+          if (err instanceof TooLarge && size === 1 && refuseTooLarge(packet)) {
+            drop(packet)
+            persistPending()
+            lastChangedAt = null // the record is shown again as the server has it
+            pullWanted = true
+            continue
+          }
+          if (notDone) putBack(packet)
           if (!(err instanceof TooLarge) || size < 2) throw err
           limit = Math.ceil(size / 2) // in smaller parts, until everything is through
+          continue
         }
-      } while (limit < Infinity)
+        if (first && limit === Infinity) break // edited meanwhile: collected and sent together (exclusive)
+      }
       retries = 0
       reportOnline()
     } catch (err) {
@@ -433,7 +520,8 @@ export function startSync(): () => void {
     if (storage.get(FULL_PUSH)) return 'import'
     if (!server.dbId || server.dbId === dbId) return null
     // Records created here and not sent yet say nothing about the database, and are sent in any case.
-    const isNew = (c: Collection, id: string) => queue.upserts.get(c)?.has(id) && !queue.bases.get(c)?.get(id)?.record
+    const mine = unconfirmed()
+    const isNew = (c: Collection, id: string) => mine.upserts.get(c)?.has(id) && !mine.bases.get(c)?.get(id)?.record
     const held = Object.fromEntries(COLLECTIONS.map((c) => [c, lists(useStore.getState())[c].filter((r) => !isNew(c, r.id))])) as Lists
     if (COLLECTIONS.every((c) => !held[c].length)) return null
     // Synced before databases had an id: the same one when any record is known on both sides.
@@ -592,14 +680,15 @@ export function startSync(): () => void {
     while (flushRun) await flushRun
     await exclusive(async () => {
       try {
-        const r = await sendQueued(() => api<Written>('/api/state', { method: 'PUT', body: JSON.stringify({ ...snap, settings }), timeoutMs: 60000 }))
+        const r = await putState({ ...snap, settings })
         show({ ...(snap as unknown as Collections), settings })
         acknowledge(r, true)
         retries = 0
         reportOnline()
       } catch (err) {
-        if (err instanceof RequestTimeout) pullWanted = true // it may have arrived: show what the server has
-        throw err
+        if (isRefusal(err)) throw err
+        pullWanted = true // it may have arrived: show what the server has
+        throw new RequestTimeout()
       }
     })
   }
@@ -615,7 +704,8 @@ export function startSync(): () => void {
     if (useSync.getState().status === 'online') schedule()
   })
 
-  sync({ replaced: replacedList.load(), quarantine: quarantine.load() })
+  replacedList.show()
+  quarantine.show()
   refresher = refresh
   const onFocus = () => void (ready ? tab.adopt(takeOver).then(refresh) : undefined)
   window.addEventListener('focus', onFocus)

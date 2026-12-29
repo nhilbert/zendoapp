@@ -25,6 +25,19 @@ export interface Changes {
   bases?: Partial<Record<Collection, Record<string, Base>>>
 }
 
+/**
+ * Changes on their way under a request id. Until the server has answered, nobody knows whether it has carried them
+ * out: they are sent again as they are, with the same id, and later edits wait behind them (see Repo.once).
+ */
+export interface Packet {
+  id: string
+  changes: Changes
+}
+/** Everything a window has unconfirmed: the packets in the order they were sent, then the changes not sent yet. */
+export interface Pending extends Changes {
+  sent?: Packet[]
+}
+
 /** Pending changes merged per record: the latest upsert or delete of an id wins; its first base stays. */
 export interface Queue {
   upserts: Map<Collection, Map<string, Identified>>
@@ -78,6 +91,15 @@ export function addToQueue(q: Queue, ch: Changes): void {
   }
 }
 
+/** Packets and queue as one: per record the newest value, and the base of the first change to it. */
+export function combined(sent: Packet[], q: Queue): Queue {
+  const all = newQueue()
+  for (const p of sent) addToQueue(all, p.changes)
+  const newest = queueToChanges(q)
+  if (newest) addToQueue(all, newest)
+  return all
+}
+
 /**
  * Adds changes from before those in the queue (a send that failed) or from beside them (another window's queue).
  * A record that is in both: when one edit started from the other, the later stands for both; when they were made
@@ -103,9 +125,12 @@ export function addBeneath(q: Queue, other: Changes): Replaced[] {
       const latest = myBase.editedAt >= theirBase.editedAt ? mine : theirs
       put(q, c, id, c === 'reviews' ? joinReviews([theirs, mine] as never) : latest, { record: null, editedAt })
     } else {
-      const { record, conflicts } = mergeRecord(c, myBase.record as never, mine as never, theirs as never, myBase.editedAt >= theirBase.editedAt)
+      const mineLater = myBase.editedAt >= theirBase.editedAt
+      // The other edit as if made on the version mine started from: that one may hold changes already sent from here.
+      const rebased = sameValue(myBase.record, theirBase.record) ? { record: theirs, conflicts: [] } : mergeRecord(c, theirBase.record as never, theirs as never, myBase.record as never, !mineLater)
+      const { record, conflicts } = mergeRecord(c, myBase.record as never, mine as never, rebased.record as never, mineLater)
       put(q, c, id, record, { record: myBase.record, editedAt })
-      for (const { fields, kept, replaced, from } of conflicts) {
+      for (const { fields, kept, replaced, from } of [...rebased.conflicts.map((x) => ({ ...x, from: x.from === 'browser' ? ('server' as const) : ('browser' as const) })), ...conflicts]) {
         lost.push({ collection: c, id, label: recordLabel(record), kind: 'field', from: 'browser', fields, kept, replaced, replacedAt: from === 'browser' ? myBase.editedAt : theirBase.editedAt })
       }
     }
@@ -157,21 +182,34 @@ export function takeFrom(q: Queue, limit = Infinity): Changes | null {
 }
 
 /** How a queue is stored: with the version of its record shapes, so a later version of the app can migrate it. */
-export const serializePending = (ch: Changes): string => JSON.stringify({ version: STORE_VERSION, ...ch })
+export const serializePending = (ch: Pending): string => JSON.stringify({ version: STORE_VERSION, ...ch })
 
 const isRecord = (x: unknown): x is Identified => !!x && typeof x === 'object' && typeof (x as Identified).id === 'string' && (x as Identified).id !== ''
 const isObject = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
 /** Stored pending changes, keeping only well-formed entries (records with a string id, string ids to delete), in the current shape. */
-export function readPending(raw: string | null): Changes {
-  const out: Changes = { upserts: {}, deletes: {} }
-  let saved: (Partial<Changes> & { version?: number }) | null = null
+export function readPending(raw: string | null): Pending {
+  let saved: (Partial<Pending> & { version?: number }) | null = null
   try {
-    saved = raw ? (JSON.parse(raw) as Partial<Changes>) : null
+    saved = raw ? (JSON.parse(raw) as Partial<Pending>) : null
   } catch {
-    return out
+    /* nothing usable */
   }
-  if (!saved || typeof saved !== 'object') return out
+  if (!isObject(saved)) return { upserts: {}, deletes: {} }
+  // Queues without a version are from version 4, the last one that did not write it.
+  const version = typeof saved.version === 'number' ? saved.version : 4
+  const read = (from: unknown) => {
+    const ch = readChanges(isObject(from) ? from : {})
+    return version < STORE_VERSION ? migrateChanges(ch, version) : ch
+  }
+  const out: Pending = read(saved)
+  const sent = (Array.isArray(saved.sent) ? saved.sent : []).filter((p) => isObject(p) && typeof p.id === 'string' && isObject(p.changes)).map((p) => ({ id: p.id, changes: read(p.changes) }))
+  if (sent.length) out.sent = sent
+  return out
+}
+
+function readChanges(saved: Partial<Changes>): Changes {
+  const out: Changes = { upserts: {}, deletes: {} }
   for (const c of COLLECTIONS) {
     const ups = saved.upserts?.[c]
     if (Array.isArray(ups)) {
@@ -193,9 +231,7 @@ export function readPending(raw: string | null): Changes {
     const ok = Object.entries(byId).filter(([, b]) => !!b && typeof b === 'object' && !Number.isNaN(Date.parse(b.editedAt)) && (b.record === null || isRecord(b.record)))
     if (ok.length) (out.bases ??= {})[c] = Object.fromEntries(ok)
   }
-  // Queues without a version are from version 4, the last one that did not write it.
-  const version = typeof saved.version === 'number' ? saved.version : 4
-  return version < STORE_VERSION ? migrateChanges(out, version) : out
+  return out
 }
 
 function migrateChanges(ch: Changes, version: number): Changes {

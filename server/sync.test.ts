@@ -211,10 +211,13 @@ describe('the server cannot save', () => {
     expect(stored().tasks.filter((t) => t.projectId === p.id)).toHaveLength(12)
     expect(laptop.state).toMatchObject({ status: 'online', replaced: [] })
 
-    // One change that is too big by itself: said so, and kept.
-    laptop.store.addTask({ title: 'x'.repeat(3000) })
-    await laptop.status('error')
-    expect(laptop.state).toMatchObject({ pending: 1, message: 'too_large' })
+    // One change that is too big by itself is set aside, visibly; everything after it still arrives.
+    const big = laptop.store.addTask({ title: 'x'.repeat(3000) })
+    laptop.store.saveReview('daily', '2026-10-20', 'after it')
+    await laptop.until((t) => t.state.pending === 0 && stored().reviews.length === 1)
+    await laptop.until((t) => t.store.tasks.length === 13)
+    expect(laptop.state.status).toBe('online')
+    expect(laptop.state.quarantine).toEqual([expect.objectContaining({ id: big.id, fields: ['too_large'], record: expect.objectContaining({ title: big.title }) })])
     laptop.close()
     phone.close()
   })

@@ -209,6 +209,9 @@ function byDay(changes: Changes, now: string): { changes: Changes; renamed: numb
   }
 }
 
+/** How many answers are remembered: enough for a phone that lost one and stays away while other devices go on writing for days. */
+const KEPT_ANSWERS = 2000
+
 /** Data access for the Zendo database. Rows store JSON; see db/migrations. */
 export class Repo {
   private db: DatabaseSync
@@ -471,6 +474,28 @@ export class Repo {
       this.touch(now)
     })
     return result
+  }
+
+  /** What was answered to the request with this id; undefined: it never arrived, or too long ago. */
+  answerTo(requestId: string): object | undefined {
+    const row = this.db.prepare(`SELECT answer FROM sent_requests WHERE id = ?`).get(requestId) as { answer: string } | undefined
+    return row && (JSON.parse(row.answer) as object)
+  }
+
+  /**
+   * Carries out a write once per request id, however often it arrives: a browser that got no answer cannot know whether
+   * the write was made, and sends it again. The answer is kept in the same transaction and repeated then.
+   */
+  once<T extends object>(requestId: string | undefined, write: () => T): T | (T & { repeated: true }) {
+    if (!requestId) return write()
+    return transaction(this.db, () => {
+      const before = this.answerTo(requestId)
+      if (before) return { ...(before as T), repeated: true as const }
+      const answer = write()
+      this.db.prepare(`INSERT INTO sent_requests(id, answer) VALUES (?, ?)`).run(requestId, JSON.stringify(answer))
+      this.db.prepare(`DELETE FROM sent_requests WHERE n <= (SELECT max(n) FROM sent_requests) - ?`).run(KEPT_ANSWERS)
+      return answer
+    })
   }
 
   getMeta(key: string): string | undefined {

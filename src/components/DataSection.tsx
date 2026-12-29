@@ -145,7 +145,7 @@ export default function DataSection() {
             {sync.quarantine.map((q) => (
               <li key={`${q.collection}:${q.id}`} className="flex items-center gap-3 py-1.5 text-[13px]">
                 <span className="min-w-0 flex-1 truncate">
-                  {isHidden(q.collection, q.id, q.record) ? t('privacy.private') : q.label || t('common.noTitle')} <span className="text-ink-3">({q.fields.join(', ')})</span>
+                  {isHidden(q.collection, q.id, q.record) ? t('privacy.private') : q.label || t('common.noTitle')} <span className="text-ink-3">({q.fields.map((f) => (f === 'too_large' ? t('sync.fieldTooLarge') : f)).join(', ')})</span>
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => dismissQuarantine(q)}>
                   {t('common.remove')}
@@ -153,6 +153,7 @@ export default function DataSection() {
               </li>
             ))}
           </ul>
+          {sync.missing.quarantine > 0 && <p className="mt-1 text-[12px] text-ink-3">{t('sync.listMissing', { count: sync.missing.quarantine })}</p>}
           <Button size="sm" className="mt-2" onClick={() => downloadJson(JSON.stringify(sync.quarantine, null, 2), `zendo-not-saved-${today}.json`)}>
             {t('sync.refusedDownload')}
           </Button>

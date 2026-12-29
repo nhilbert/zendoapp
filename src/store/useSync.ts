@@ -75,6 +75,8 @@ interface SyncState {
   conflict?: Conflict
   replaced: Replaced[]
   quarantine: Quarantined[]
+  /** entries that were too many for these lists */
+  missing: { replaced: number; quarantine: number }
   set: (patch: Partial<Omit<SyncState, 'set'>>) => void
 }
 
@@ -83,5 +85,6 @@ export const useSync = create<SyncState>()((set) => ({
   pending: 0,
   replaced: [],
   quarantine: [],
+  missing: { replaced: 0, quarantine: 0 },
   set: (patch) => set(patch),
 }))
