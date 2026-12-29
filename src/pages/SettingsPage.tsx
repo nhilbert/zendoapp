@@ -8,9 +8,8 @@ import { changeLocale } from '@/i18n'
 import { type AiProvider, type AiSettings, DEFAULT_MODELS, loadAiSettings, saveAiSettings } from '@/ai/settings'
 import { api } from '@/sync/api'
 import { type M365Status, NotConfigured, ServiceUnavailable, connect, disconnect, getStatus, syncCalendar, waitForSignIn } from '@/calendar/m365'
-import { useSync } from '@/store/useSync'
-import { PRE_SYNC_BACKUP } from '@/sync/server'
 import { useLocale } from '@/components/TaskBits'
+import DataSection from '@/components/DataSection'
 import { AgentConnections } from '@/components/AgentConnections'
 import { Button, Checkbox, Field, Input, Kbd, PageHeader, SectionLabel, Segmented, Select, cx } from '@/components/ui'
 
@@ -19,14 +18,9 @@ export default function SettingsPage() {
   const settings = useStore((s) => s.settings)
   const updateSettings = useStore((s) => s.updateSettings)
   const importEvents = useStore((s) => s.importEvents)
-  const loadSample = useStore((s) => s.loadSample)
-  const clearAll = useStore((s) => s.clearAll)
-  const exportData = useStore((s) => s.exportData)
-  const importData = useStore((s) => s.importData)
   const [icsMsg, setIcsMsg] = useState('')
   const locale = useLocale()
   const [m365, setM365] = useState<{ status?: M365Status; busy: boolean; message?: string; error?: string; down?: boolean; unconfigured?: boolean }>({ busy: false })
-  const syncState = useSync()
   useEffect(() => {
     getStatus()
       .then((status) => setM365((m) => ({ ...m, status, down: false })))
@@ -66,7 +60,6 @@ export default function SettingsPage() {
       .catch(() => setAiServer(null))
   }, [])
   const icsRef = useRef<HTMLInputElement>(null)
-  const jsonRef = useRef<HTMLInputElement>(null)
 
   const setLocale = (locale: Locale) => {
     updateSettings({ locale })
@@ -96,37 +89,6 @@ export default function SettingsPage() {
     }
   }
 
-  const downloadJson = (text: string, name: string) => {
-    const blob = new Blob([text], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = name
-    a.click()
-    URL.revokeObjectURL(url)
-  }
-  const download = () => downloadJson(JSON.stringify(exportData(), null, 2), `zendo-export-${new Date().toISOString().slice(0, 10)}.json`)
-  let preSyncBackup: string | null = null
-  try {
-    preSyncBackup = localStorage.getItem(PRE_SYNC_BACKUP)
-  } catch {
-    /* ignore */
-  }
-
-  const [jsonMsg, setJsonMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const onJson = async (file: File) => {
-    try {
-      const raw: unknown = JSON.parse(await file.text())
-      if (!window.confirm(t('settings.importConfirm'))) return
-      importData(raw as Parameters<typeof importData>[0])
-      changeLocale(useStore.getState().settings.locale)
-      setJsonMsg({ ok: true, text: t('settings.importDone') })
-    } catch {
-      setJsonMsg({ ok: false, text: t('settings.importInvalid') })
-    } finally {
-      if (jsonRef.current) jsonRef.current.value = ''
-    }
-  }
   /** Time inputs: ignore an emptied field instead of persisting '' (which would make every capacity NaN). */
   const timeChange = (key: 'workdayStart' | 'workdayEnd' | 'budgetStart' | 'budgetEnd') => (e: React.ChangeEvent<HTMLInputElement>) => {
     if (isHHMM(e.target.value)) updateSettings({ [key]: e.target.value })
@@ -314,53 +276,7 @@ export default function SettingsPage() {
           )}
         </section>
 
-        <section>
-          <SectionLabel>{t('settings.data')}</SectionLabel>
-          <p className="mb-2 text-[13px] text-ink-2">{t('settings.dataHint')}</p>
-          <p className={cx('mb-3 text-[13px]', syncState.status === 'online' ? 'text-ink-2' : syncState.status === 'connecting' ? 'text-ink-3' : 'text-amber')}>
-            {t(`sync.${syncState.status}`)}
-            {syncState.lastSync && syncState.status === 'online' && (
-              <span className="text-ink-3"> · {t('sync.lastSync', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(syncState.lastSync)) })}</span>
-            )}
-            {syncState.pending > 0 && <span className="text-ink-3"> · {t('sync.pending', { count: syncState.pending })}</span>}
-          </p>
-          <input ref={jsonRef} type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && onJson(e.target.files[0])} />
-          <div className="flex flex-wrap gap-2">
-            {syncState.status === 'signin' && (
-              <Button variant="primary" onClick={() => window.location.reload()}>
-                {t('sync.signinShort')}
-              </Button>
-            )}
-            <Button onClick={download}>{t('settings.export')}</Button>
-            <Button onClick={() => jsonRef.current?.click()}>{t('settings.import')}</Button>
-            {jsonMsg && <span className={cx('fade-in self-center text-[12px]', jsonMsg.ok ? 'text-accent' : 'text-rose')}>{jsonMsg.text}</span>}
-          </div>
-          {preSyncBackup && (
-            <div className="mt-3">
-              <Button variant="ghost" size="sm" onClick={() => downloadJson(preSyncBackup!, 'zendo-before-first-sync.json')}>
-                {t('sync.downloadBackup')}
-              </Button>
-            </div>
-          )}
-          <div className="hidden">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                if (window.confirm(t('settings.sampleConfirm'))) loadSample(settings.locale)
-              }}
-            >
-              {t('settings.sample')}
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                if (window.confirm(t('settings.clearConfirm'))) clearAll()
-              }}
-            >
-              {t('settings.clear')}
-            </Button>
-          </div>
-        </section>
+        <DataSection />
 
         <section>
           <SectionLabel>{t('settings.shortcuts')}</SectionLabel>

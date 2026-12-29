@@ -5,6 +5,7 @@ import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChec
 import { useUi } from '@/store/useUi'
 import { useStore } from '@/store/useStore'
 import { useSync } from '@/store/useSync'
+import SyncNotice, { useSyncTrouble } from './SyncNotice'
 import { cx } from './ui'
 
 const MORE = [
@@ -22,7 +23,7 @@ export default function MobileNav() {
   const openCapture = useUi((s) => s.openCapture)
   const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
   const updateSettings = useStore((s) => s.updateSettings)
-  const syncStatus = useSync((s) => s.status)
+  const trouble = useSyncTrouble()
   const replaced = useSync((s) => s.replaced.length)
   const openReplaced = useUi((s) => s.openReplaced)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -57,46 +58,43 @@ export default function MobileNav() {
               {hidePrivate ? <EyeOff size={18} strokeWidth={1.75} className="text-ink-3" /> : <Eye size={18} strokeWidth={1.75} className="text-ink-3" />}
               {hidePrivate ? t('privacy.hidden') : t('privacy.visible')}
             </button>
-            {(syncStatus === 'offline' || syncStatus === 'local' || syncStatus === 'conflict') && (
-              <p className="px-3 pt-2 text-[13px] text-amber">{t(`sync.${syncStatus}Short`)}</p>
-            )}
             {replaced > 0 && (
               <button type="button" onClick={openReplaced} className="w-full px-3 pt-2 text-left text-[13px] text-ink-3">
                 {t('sync.replacedShort', { count: replaced })}
               </button>
             )}
-            {syncStatus === 'signin' && (
-              <button type="button" onClick={() => window.location.reload()} className="w-full px-3 pt-2 text-left text-[13px] text-amber">
-                {t('sync.signinShort')}
-              </button>
-            )}
           </div>
         </div>
       )}
-      <nav className="fixed inset-x-0 bottom-0 z-40 flex border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <NavLink to="/today" className={({ isActive }) => tab(isActive)}>
-          <Sun size={20} strokeWidth={1.75} />
-          {t('nav.today')}
-        </NavLink>
-        <NavLink to="/inbox" className={({ isActive }) => tab(isActive)}>
-          <Inbox size={20} strokeWidth={1.75} />
-          {t('nav.inbox')}
-        </NavLink>
-        <button type="button" onClick={openCapture} aria-label={t('capture.button')} className="flex flex-1 items-center justify-center">
-          <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow)]">
-            <Plus size={22} strokeWidth={2} />
-          </span>
-        </button>
-        <NavLink to="/projects" className={({ isActive }) => tab(isActive)}>
-          <Folder size={20} strokeWidth={1.75} />
-          {t('nav.projects')}
-        </NavLink>
-        <button type="button" onClick={() => setMoreOpen((o) => !o)} className={tab(inMore || moreOpen)}>
-          <MoreHorizontal size={20} strokeWidth={1.75} />
-          {t('nav.more')}
-          {(syncStatus === 'offline' || syncStatus === 'local' || syncStatus === 'conflict' || syncStatus === 'signin') && <span className="sr-only">{t(`sync.${syncStatus}Short`)}</span>}
-        </button>
-      </nav>
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+        <SyncNotice troubleOnly className="border-b border-line px-4 py-1.5" />
+        <nav className="flex">
+          <NavLink to="/today" className={({ isActive }) => tab(isActive)}>
+            <Sun size={20} strokeWidth={1.75} />
+            {t('nav.today')}
+          </NavLink>
+          <NavLink to="/inbox" className={({ isActive }) => tab(isActive)}>
+            <Inbox size={20} strokeWidth={1.75} />
+            {t('nav.inbox')}
+          </NavLink>
+          <button type="button" onClick={openCapture} aria-label={t('capture.button')} className="flex flex-1 items-center justify-center">
+            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-accent text-accent-ink shadow-[var(--shadow)]">
+              <Plus size={22} strokeWidth={2} />
+            </span>
+          </button>
+          <NavLink to="/projects" className={({ isActive }) => tab(isActive)}>
+            <Folder size={20} strokeWidth={1.75} />
+            {t('nav.projects')}
+          </NavLink>
+          <button type="button" onClick={() => setMoreOpen((o) => !o)} className={tab(inMore || moreOpen)}>
+            <span className="relative">
+              <MoreHorizontal size={20} strokeWidth={1.75} />
+              {trouble && <span aria-hidden className="absolute -right-1 -top-0.5 h-1.5 w-1.5 rounded-full bg-amber" />}
+            </span>
+            {t('nav.more')}
+          </button>
+        </nav>
+      </div>
     </>
   )
 }

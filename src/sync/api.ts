@@ -1,3 +1,5 @@
+import { STORE_VERSION } from '@/domain/migrations'
+
 /** Fetch wrapper for the local Zendo server (reached through the Vite proxy in dev, same origin in production). */
 export class ServiceUnavailable extends Error {
   constructor() {
@@ -23,12 +25,26 @@ export class SignInRequired extends Error {
   }
 }
 
+/** The server runs another version of Zendo than this tab: reloading fetches the current one. */
+export class OutdatedApp extends Error {
+  constructor() {
+    super('outdated_client')
+  }
+}
+
+/** The request is bigger than the server (or a proxy before it) accepts. */
+export class TooLarge extends Error {
+  constructor() {
+    super('too_large')
+  }
+}
+
 export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: number }): Promise<T> {
   const controller = new AbortController()
   const timer = window.setTimeout(() => controller.abort(), init?.timeoutMs ?? 8000)
   let res: Response
   try {
-    res = await fetch(path, { ...init, signal: controller.signal, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}), 'x-zendo': '1' } })
+    res = await fetch(path, { ...init, signal: controller.signal, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}), 'x-zendo': '1', 'x-zendo-schema': String(STORE_VERSION) } })
   } catch {
     throw controller.signal.aborted ? new RequestTimeout() : new ServiceUnavailable()
   } finally {
@@ -39,6 +55,8 @@ export async function api<T>(path: string, init?: RequestInit & { timeoutMs?: nu
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string }
     if (res.status === 401 && body.error === 'login_required') throw new SignInRequired()
+    if (res.status === 409 && body.error === 'outdated_client') throw new OutdatedApp()
+    if (res.status === 413) throw new TooLarge()
     if (res.status === 503 && body.error === 'not_configured') throw new NotConfigured()
     if (res.status === 503) throw new ServiceUnavailable()
     throw new Error(body.error ?? `${res.status} ${res.statusText}`)

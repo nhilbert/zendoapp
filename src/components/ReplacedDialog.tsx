@@ -108,13 +108,17 @@ export default function ReplacedDialog() {
                     {t('sync.replacedBy', { value: old, side: r.from === 'browser' ? t('sync.sideBrowser') : t('sync.sideServer'), time: when(r.replacedAt) })}
                   </p>
                 </>
+              ) : r.kind === 'detached' ? (
+                <p className="mt-1 text-[13px] text-ink-2">{r.collection === 'tasks' ? t('sync.detachedTask') : t('sync.detachedEvent')}</p>
               ) : (
                 <p className="mt-1 text-[13px] text-ink-2">{r.from === 'browser' ? t('sync.keptDeletedHere') : t('sync.keptDeletedThere')}</p>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <Button size="sm" onClick={() => restoreReplaced(r)}>
-                  {r.kind === 'kept' ? t('sync.deleteAnyway') : old !== '–' && old.length <= 28 ? t('sync.restoreValue', { value: old }) : t('sync.restore')}
-                </Button>
+                {!(r.kind === 'detached' && r.collection === 'events') && (
+                  <Button size="sm" onClick={() => restoreReplaced(r)}>
+                    {r.kind === 'detached' ? t('common.delete') : r.kind === 'kept' ? t('sync.deleteAnyway') : old !== '–' && old.length <= 28 ? t('sync.restoreValue', { value: old }) : t('sync.restore')}
+                  </Button>
+                )}
                 <Button size="sm" variant="ghost" onClick={() => dismissReplaced(r)}>
                   {t('sync.fine')}
                 </Button>
