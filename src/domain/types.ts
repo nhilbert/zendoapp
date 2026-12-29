@@ -147,6 +147,8 @@ export interface CalendarEvent {
   kind: EventKind
   /** undefined = busy */
   availability?: Availability
+  /** availability was chosen here for an imported event; the import keeps it instead of the calendar's */
+  ownAvailability?: boolean
   /** Private appointment (Outlook sensitivity private/personal, or set by hand). Masked while "hide private" is on; still blocks time. */
   private?: boolean
   location?: string

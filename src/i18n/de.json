@@ -346,7 +346,9 @@
     "applyTo": "Gilt für",
     "applyOne": "nur diesen Termin",
     "applySeries": "alle Termine der Serie",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "fromOutlook": "Aus Outlook – Titel und Zeit dort ändern",
+    "fromIcs": "Aus einer Kalenderdatei – Titel und Zeit im Kalender ändern und neu importieren"
   },
   "review": {
     "title": "Rückblick",

@@ -33,7 +33,10 @@ const GROUPS: Record<string, string[][]> = {
     ['plannedDate', 'plannedStart'],
     ['recurrence', 'recurrenceAnchor'],
   ],
-  events: [['date', 'start', 'end', 'allDay']],
+  events: [
+    ['date', 'start', 'end', 'allDay'],
+    ['availability', 'ownAvailability'],
+  ],
 }
 const QUIET = new Set(['updatedAt', 'order'])
 

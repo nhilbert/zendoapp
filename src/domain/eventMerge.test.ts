@@ -60,6 +60,14 @@ describe('mergeImportedEvents', () => {
     expect(mergeImportedEvents([past], [], { windowFrom: '2026-10-12', keepLinkedSince: '2025-10-20' }).events.map((e) => e.id)).toEqual([past.id])
   })
 
+  it("keeps the owner's choice whether a meeting blocks time, and follows the calendar without one", () => {
+    const own = known({ externalId: 'a#2026-10-21', availability: 'free', ownAvailability: true })
+    const plain = known({ externalId: 'b#2026-10-21', availability: 'free' })
+    const { events } = mergeImportedEvents([own, plain], [ev({ externalId: 'a#2026-10-21', availability: 'busy' }), ev({ externalId: 'b#2026-10-21', availability: 'busy' })])
+    expect(events.map((e) => e.availability)).toEqual(['free', 'busy'])
+    expect(events[0].ownAvailability).toBe(true)
+  })
+
   it('without a window, nothing outside the import is kept', () => {
     const r = mergeImportedEvents([known({ externalId: 'l#2026-09-01', projectId: 'p' })], [])
     expect(r.events).toEqual([])

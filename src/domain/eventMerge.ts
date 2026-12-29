@@ -1,7 +1,8 @@
 /**
  * Merge a fresh calendar import (Outlook sync or ICS file) into the events Zendo already has from that source.
  * Pure, shared by the server sync (server/repo.ts) and the ICS import in the store.
- *  - Known events (same externalId) keep their id and the owner's choices: kind, project, private flag, notes.
+ *  - Known events (same externalId) keep their id and the owner's choices: kind, project, private flag,
+ *    notes, and whether it blocks time once that was set here.
  *  - A meeting moved to another day has a new externalId (id#date); it is still recognised by its id when
  *    that is unambiguous (CAL-11).
  *  - New occurrences of a series linked to a project (Project.meetingSeries) get that project (CAL-10).
@@ -79,7 +80,7 @@ export function mergeImportedEvents(previous: CalendarEvent[], incoming: Importe
 
   const merged: CalendarEvent[] = incoming.map((ev, i) => {
     const prev = matches.get(i)
-    if (prev) return { ...ev, id: prev.id, kind: prev.kind, projectId: prev.projectId, private: prev.private ?? ev.private, ...(prev.notes ? { notes: prev.notes } : {}) }
+    if (prev) return { ...ev, id: prev.id, kind: prev.kind, projectId: prev.projectId, private: prev.private ?? ev.private, ...(prev.notes ? { notes: prev.notes } : {}), ...(prev.ownAvailability ? { availability: prev.availability, ownAvailability: true } : {}) }
     const fromSeries = ev.seriesId ? seriesProject.get(ev.seriesId) : undefined
     return { ...ev, id: ev.id ?? newId(), ...(fromSeries ? { projectId: fromSeries } : {}) }
   })

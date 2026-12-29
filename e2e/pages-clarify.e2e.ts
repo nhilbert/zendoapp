@@ -58,7 +58,7 @@ test('a meeting keeps its note; it can be read and changed in the dialog', async
   await expect.poll(async () => (await zendo.state()).events[0]?.notes).toBe('Zweite Zeile\nDritte Zeile')
   await page.goto(`${zendo.url}/today?date=${today()}`)
   await page.getByRole('button', { name: /Raum buchen/ }).click()
-  await page.getByRole('dialog').getByLabel('Notizen').fill('Beamer mitbringen')
+  await page.locator('form', { hasText: 'Blockiert Zeit' }).getByLabel('Notizen').fill('Beamer mitbringen')
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect.poll(async () => (await zendo.state()).events[0].notes).toBe('Beamer mitbringen')
 })

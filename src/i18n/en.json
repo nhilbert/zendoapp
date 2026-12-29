@@ -346,7 +346,9 @@
     "applyTo": "Apply to",
     "applyOne": "only this meeting",
     "applySeries": "all meetings in this series",
-    "notes": "Notes"
+    "notes": "Notes",
+    "fromOutlook": "From Outlook – change title and time there",
+    "fromIcs": "From a calendar file – change title and time in the calendar and import again"
   },
   "review": {
     "title": "Review",
