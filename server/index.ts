@@ -18,9 +18,9 @@ import { aiRoutes, resolveAi, type AiProviderName } from './ai.ts'
 import { mcpRoutes } from './mcp.ts'
 import { OAuthServer } from './oauth.ts'
 import { TrmnlService } from './trmnl.ts'
-import { checkStart, list } from './config.ts'
+import { checkStart, dataDir, list, loadEnv, PROGRAM_DIR } from './config.ts'
 
-if (existsSync('.env')) process.loadEnvFile('.env')
+loadEnv()
 
 // Reachable for others, Zendo starts only with a complete setup (server/config.ts) – before the data is opened.
 const start = checkStart(process.env)
@@ -34,9 +34,9 @@ const PORT = Number(process.env.ZENDO_PORT || 5174)
 const HOST = process.env.ZENDO_HOST || '127.0.0.1'
 // Hosted behind a reverse proxy: the public address, e.g. https://zendo.example.com (see docs/architecture.md, Hosting).
 const PUBLIC_URL = process.env.ZENDO_PUBLIC_URL?.trim() ? new URL(process.env.ZENDO_PUBLIC_URL.trim()) : undefined
-const DATA_DIR = process.env.ZENDO_DATA_DIR || 'data'
+const DATA_DIR = dataDir(process.env)
 const DB_FILE = path.join(DATA_DIR, 'zendo.db')
-const DIST = 'dist'
+const DIST = path.join(PROGRAM_DIR, 'dist')
 
 const db = openDb(DB_FILE)
 const repo = new Repo(db)

@@ -58,6 +58,8 @@ Claude Code works against the same URL: `claude mcp add --transport http zendo h
 
 `npm run mcp` speaks MCP on stdin/stdout and opens `data/zendo.db` (or `$ZENDO_DATA_DIR/zendo.db`) directly. It can run next to the Zendo server; SQLite (WAL, busy timeout) serialises the writes.
 
+It can be started from any folder: `.env` and `data/` are looked up next to the program, so the settings in `.env` (e.g. `ZENDO_MCP_HIDE_PRIVATE`, `TZ`) apply here as well. Variables set by the agent's configuration win; a relative `ZENDO_DATA_DIR` counts from the folder the process was started in, so give an absolute path. It never creates a database: without one it stops and names the path it looked at (start Zendo once first). On start it writes the database path and whether private items are hidden or visible to stderr, which ends up in the agent's MCP log.
+
 Claude Code:
 
 ```bash
@@ -72,11 +74,13 @@ Claude Desktop (`claude_desktop_config.json`):
     "zendo": {
       "command": "node",
       "args": ["--no-warnings", "/path/to/zendoapp/server/mcp-stdio.ts"],
-      "env": { "ZENDO_DATA_DIR": "/path/to/zendoapp/data" }
+      "env": { "ZENDO_MCP_HIDE_PRIVATE": "1" }
     }
   }
 }
 ```
+
+`ZENDO_MCP_HIDE_PRIVATE` is optional here and in `.env`; leave it out if the agent may see private items.
 
 ### Local OAuth (Claude Code)
 
@@ -159,8 +163,9 @@ Checklist after deploying:
 | `ZENDO_ALLOW_INSECURE` | off | `1`: start although the server is reachable from outside and the setup is incomplete. Closed test networks only. |
 | `ZENDO_OAUTH_REDIRECTS` | – | Extra redirect URIs clients may register, comma-separated. Claude's callbacks and loopback are always allowed. |
 | `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. Hosted at least 32 characters. |
-| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments show as "private". Applies to all connections. |
+| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments show as "private". Applies to all connections, over HTTP and stdio. |
 | `ZENDO_PUBLIC_URL` | – | Public origin; becomes the OAuth issuer and the resource `…/mcp`. Must be exactly the URL entered in Claude. |
+| `ZENDO_ENV_FILE` | `.env` next to the program | Another file to read the variables from; set to nothing: none (used by the tests). |
 | `TZ` | system (UTC in the container) | Local date used for "today". Set `Europe/Berlin`. |
 
 Token lifetimes: access token 1 hour, refresh token 30 days (renewed with every refresh, so an agent in regular use stays connected). Authorization codes live 60 seconds, the consent page 10 minutes.
@@ -297,6 +302,7 @@ What neither protects against:
 | Claude reports `invalid_target` | The URL entered in Claude differs from `ZENDO_PUBLIC_URL` + `/mcp` (other host, `http`, trailing path) | Enter exactly `https://<ZENDO_PUBLIC_URL host>/mcp` |
 | Connector worked, now asks to sign in again | Refresh token expired (30 days unused), was revoked in Settings, or replayed | Reconnect; if you did not disconnect it, look at who else might hold the token |
 | Plan shows the wrong "today" around midnight | Container in UTC | `TZ=Europe/Berlin` |
+| stdio: the agent reports that the server exited; its log says `no Zendo database at …` | No database at that path | Start Zendo once, or set `ZENDO_DATA_DIR` to the folder with `zendo.db` |
 | Agent changes do not show in the browser | The browser refreshes on window focus | Click into the Zendo window or reload |
 
 ## Limitations

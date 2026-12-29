@@ -29,7 +29,7 @@ export class Zendo {
   }
 
   async start(): Promise<void> {
-    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dataDir, TZ: 'Europe/Berlin', ZENDO_PORT: String(this.port), ZENDO_DATA_DIR: this.dataDir }
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: this.dataDir, TZ: 'Europe/Berlin', ZENDO_PORT: String(this.port), ZENDO_DATA_DIR: this.dataDir, ZENDO_ENV_FILE: '' }
     this.proc = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], { env, stdio: ['ignore', 'ignore', 'inherit'] })
     for (let i = 0; i < 100; i++) {
       if (await fetch(`${this.url}/api/health`).then((r) => r.ok, () => false)) return

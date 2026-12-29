@@ -71,6 +71,7 @@ zendoapp/
 │  ├─ mcp.ts · mcp-stdio.ts MCP server: /mcp over HTTP (OAuth or token), or stdio
 │  ├─ oauth.ts              OAuth 2.1 authorization server for /mcp (DCR, PKCE, rotating refresh tokens)
 │  ├─ trmnl.ts · trmnl-screens.ts  TRMNL display plugin: install flow and the three e-ink screens
+│  ├─ config.ts             .env and data directory next to the program, the check before starting hosted
 │  ├─ i18n.ts               the app's translation files for pages and screens the server renders
 │  └─ index.ts              entry point
 ├─ src/sync/                client: api wrapper, diff-based sync with offline queue

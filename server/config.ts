@@ -1,13 +1,31 @@
-/**
- * What the server decides from its environment before it opens the data: whether it may start at all.
- * Pure functions, so every combination can be tested (server/config.test.ts).
- */
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+/** What the server and the stdio MCP process take from their environment before they open the data. */
 export type Env = Record<string, string | undefined>
 
 export const MIN_SECRET_LENGTH = 32
 
 /** Comma-separated list, empty entries dropped. */
 export const list = (v?: string): string[] => (v ?? '').split(',').map((x) => x.trim()).filter(Boolean)
+
+/** Where Zendo is installed. Agents start the program from any folder, so its own files are found from here. */
+export const PROGRAM_DIR = fileURLToPath(new URL('..', import.meta.url))
+
+/**
+ * Loads .env next to the program; variables already set win. ZENDO_ENV_FILE names another file, and set to
+ * nothing it means none (the tests: a developer's real .env must not reach them).
+ */
+export function loadEnv(): void {
+  const chosen = process.env.ZENDO_ENV_FILE
+  const file = chosen === undefined ? path.join(PROGRAM_DIR, '.env') : chosen.trim()
+  // A file asked for by name has to be there: loadEnvFile throws if not.
+  if (file && (chosen !== undefined || existsSync(file))) process.loadEnvFile(file)
+}
+
+/** The data directory: next to the program, or ZENDO_DATA_DIR (relative to the folder the process was started in). */
+export const dataDir = (env: Env): string => env.ZENDO_DATA_DIR || path.join(PROGRAM_DIR, 'data')
 
 const isLoopback = (host: string) => host === 'localhost' || host === '::1' || host === '[::1]' || /^127\.\d+\.\d+\.\d+$/.test(host)
 const isWebUrl = (v: string) => URL.canParse(v) && /^https?:$/.test(new URL(v).protocol)
@@ -19,6 +37,8 @@ export interface StartCheck {
 }
 
 /**
+ * May the server start with this environment? A pure function.
+ *
  * Zendo has no login of its own. On this machine only (loopback, no public address) that is fine. As soon as
  * others may reach it, it starts only with everything that tells the owner apart from them: the public
  * address, the allowed users and the secret that proves a request came through the login proxy – and with
