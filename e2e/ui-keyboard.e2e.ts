@@ -13,7 +13,7 @@ async function dragByKeyboard(page: Page, card: Locator, arrow: string, target: 
   await expect(live(page)).toContainText(/aufgenommen|über/) // the target below follows at once
   for (let i = 0; i < 60 && !target.test((await live(page).textContent()) ?? ''); i++) {
     await page.keyboard.press(arrow)
-    await page.waitForTimeout(30)
+    await page.waitForTimeout(40) // the target is worked out after the next render
   }
   await expect(live(page)).toContainText(target)
 }
@@ -81,8 +81,8 @@ test('Week: resize and remove a block with the keyboard; Space on the block move
 
   const chip = page.getByRole('button', { name: /^Nord ?1/ })
   const arrow = new Date(`${today()}T12:00`).getDay() === 0 ? 'ArrowUp' : 'ArrowDown' // stay within this week
-  await dragByKeyboard(page, chip, arrow, /Nord über „/)
-  for (let i = 0; i < 5; i++) await page.keyboard.press(arrow)
+  const ownDay = new Intl.DateTimeFormat('de', { day: 'numeric', month: 'short' }).format(new Date(`${today()}T12:00`))
+  await dragByKeyboard(page, chip, arrow, new RegExp(`Nord über „(?!.* ${ownDay.replaceAll('.', '\\.')}“)`))
   await page.keyboard.press('Space')
   await expect.poll(async () => (await blocks())[0].date).not.toBe(today())
 
