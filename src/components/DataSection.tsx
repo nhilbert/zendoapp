@@ -98,6 +98,7 @@ export default function DataSection() {
           <span className="text-ink-3"> · {t('sync.lastSync', { time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }).format(new Date(sync.lastSync)) })}</span>
         )}
         {sync.pending > 0 && <span className="text-ink-3"> · {t('sync.pending', { count: sync.pending })}</span>}
+        {sync.unstored && <span className="block text-amber">{t('sync.unstored')}</span>}
         {sync.status === 'error' && sync.message && (
           <span className="block text-ink-3">{sync.message === 'backup_failed' ? t('sync.backupFailed') : sync.message === 'too_large' ? t('sync.tooLarge') : t('sync.errorDetail', { error: sync.message })}</span>
         )}

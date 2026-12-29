@@ -169,6 +169,75 @@ describe('windows without Web Locks', () => {
   })
 })
 
+describe('the storage of the browser is full', () => {
+  const fill = (b: Browser) => (b.quota = [...b.storage].reduce((n, [k, v]) => n + k.length + v.length, 0))
+
+  it('writing goes on and reaches the server; what cannot be kept here is said', async () => {
+    const { server, browser, tab, stored, settled } = await synced()
+    fill(browser)
+    server.up = false
+    expect(() => tab.store.addInboxItem('call back')).not.toThrow()
+    expect(tab.state.unstored).toBe(true)
+    server.up = true
+    await settled(tab)
+    expect(tab.state.unstored).toBe(false)
+    expect(stored().inbox.map((i) => i.text)).toEqual(['call back'])
+    tab.close()
+  })
+
+  it('a window opened with it syncs as well', async () => {
+    const { server, browser, tab, stored } = await synced()
+    tab.close()
+    fill(browser)
+    server.repo.addInboxItem('from the phone')
+    const again = await browser.open()
+    await again.status('online')
+    expect(again.store.inbox.map((i) => i.text)).toEqual(['from the phone'])
+    again.store.addInboxItem('from here')
+    await again.until(() => stored().inbox.length === 2)
+    again.close()
+  })
+
+  it('an import bigger than it works', async () => {
+    const { browser, tab, stored } = await synced()
+    browser.quota = 50_000
+    await tab.run(() => tab.sync.importSnapshot({ ...tab.store.exportData(), tasks: [task('big', { description: 'x'.repeat(60_000) })] }))
+    expect(stored().tasks.map((t) => t.id)).toEqual(['big'])
+    expect(tab.store.tasks.map((t) => t.id)).toEqual(['big'])
+    const again = await tab.reload()
+    await again.status('online')
+    expect(again.store.tasks.map((t) => t.id)).toEqual(['big'])
+    again.close()
+  })
+
+  it('the copy before a decision is left out, and said to be, when it would take the room of the data itself', async () => {
+    const { server, browser, tab } = await synced()
+    tab.store.addTask({ title: 'only here', description: 'x'.repeat(10_000) })
+    await tab.until((t) => t.state.pending === 0)
+    tab.close()
+    browser.storage.delete('zendo.synced')
+    server.use(openDb(':memory:'))
+    server.repo.applyChanges({ upserts: { tasks: [task('s', { description: 'y'.repeat(10_000) })] } })
+    browser.quota = 25_000 // the cache and its copy fit, but nothing else
+    const again = await browser.open()
+    await again.status('conflict')
+    expect(again.state.conflict.copied).toBe(false)
+    expect(browser.storage.has('zendo.pre-sync-backup')).toBe(false)
+    again.close()
+  })
+
+  it('an old copy gives way to changes that are not sent yet', async () => {
+    const { server, browser, tab } = await synced()
+    browser.storage.set('zendo.pre-sync-backup', 'x'.repeat(5000))
+    fill(browser)
+    server.up = false
+    tab.store.addInboxItem('call back')
+    expect(tab.state.unstored).toBe(false)
+    expect(browser.storage.has('zendo.pre-sync-backup')).toBe(false)
+    tab.close()
+  })
+})
+
 describe('long lists', () => {
   it('up to 500 decisions are kept, beyond that their number is', async () => {
     const { server, tab } = await synced()

@@ -33,7 +33,7 @@ export class TabQueue {
 
   /** false: the browser did not store it (full, blocked) */
   store(pending: Pending | null): boolean {
-    if (pending) return storage.set(this.key, serializePending(pending))
+    if (pending) return storage.setFirst(this.key, serializePending(pending))
     storage.remove(this.key)
     return true
   }

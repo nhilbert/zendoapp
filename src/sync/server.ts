@@ -10,7 +10,9 @@ import { withSingleNext } from '@/domain/taskRules'
 import { NotConfigured, OutdatedApp, RequestTimeout, ServiceUnavailable, SignInRequired, TooLarge, api, isRefusal } from './api'
 import { type Changes, type Identified, type Packet, type Pending, addBeneath, addToQueue, combined, countQueue, newQueue, queueToChanges, takeFrom } from './queue'
 import { TabQueue } from './tabs'
-import { storage } from './storage'
+import { PRE_SYNC_BACKUP, storage } from './storage'
+
+export { PRE_SYNC_BACKUP }
 
 /**
  * Keeps the Zustand store and the local server in step.
@@ -109,14 +111,14 @@ function changedSettings(prev: Settings, next: Settings): Record<string, unknown
 const RETRY_MS = [2000, 5000, 15000, 30000]
 const DEBOUNCE_MS = 300
 const HANDSHAKE_RETRY_MS = 15000
+/** Characters left free in the browser storage when a copy is kept there. */
+const ROOM_TO_WORK = 100_000
 /** Set once this browser has agreed with the server; from then on the server wins on start. */
 export const FLAG_SYNCED = 'zendo.synced'
 /** The database this browser agreed with (Repo.dbId): another one behind the same address does not win by itself. */
 export const DB_ID = 'zendo.db-id'
 /** Set when main.tsx seeded the sample on a fresh browser; such a store never counts as the user's data. */
 export const FLAG_FRESH = 'zendo.fresh'
-/** A copy of this browser's data taken before the first sync, and whenever the user is asked which side to keep – downloadable from Settings. */
-export const PRE_SYNC_BACKUP = 'zendo.pre-sync-backup'
 /** Set by earlier versions while an imported file still had to replace the server's data. */
 export const FULL_PUSH = 'zendo.full-push'
 
@@ -257,7 +259,11 @@ export function startSync(): () => void {
   const queued = () => countQueue(unconfirmed())
 
   /** Mirror of everything unconfirmed in browser storage, so a reload cannot lose it. */
-  const persistPending = (): boolean => tab.store(queued() ? { ...(queueToChanges(queue) ?? { upserts: {}, deletes: {} }), ...(sent.length ? { sent } : {}) } : null)
+  const persistPending = (): boolean => {
+    const stored = tab.store(queued() ? { ...(queueToChanges(queue) ?? { upserts: {}, deletes: {} }), ...(sent.length ? { sent } : {}) } : null)
+    if (useSync.getState().unstored === stored) sync({ unstored: !stored })
+    return stored
+  }
 
   const enqueue = (ch: Changes) => {
     addToQueue(queue, ch)
@@ -511,7 +517,15 @@ export function startSync(): () => void {
     storage.remove(FULL_PUSH)
     if (id) storage.set(DB_ID, (dbId = id))
   }
-  const keepCopy = () => storage.set(PRE_SYNC_BACKUP, JSON.stringify(useStore.getState().exportData()))
+  /** False: no copy was kept, because it would take the room the data itself needs (the server's, once chosen, and new changes). */
+  const keepCopy = (server?: ServerState): boolean => {
+    storage.remove(PRE_SYNC_BACKUP)
+    const mine = JSON.stringify(useStore.getState().exportData())
+    const more = server ? Math.max(0, JSON.stringify(server).length - mine.length) : 0
+    if (storage.set(PRE_SYNC_BACKUP, mine) && storage.hasRoom(more + ROOM_TO_WORK)) return true
+    storage.remove(PRE_SYNC_BACKUP)
+    return false
+  }
 
   /** Why the server's data may not simply replace what this browser holds; null: it may. */
   const reasonToAsk = (server: ServerState): Conflict['reason'] | null => {
@@ -531,7 +545,7 @@ export function startSync(): () => void {
 
   const ask = (reason: Conflict['reason'], server: ServerState) => {
     const local = useStore.getState()
-    const copied = keepCopy()
+    const copied = keepCopy(server)
     ready = false
     resolver = async (choice) => {
       try {

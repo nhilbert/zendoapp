@@ -563,6 +563,8 @@
     "fieldTooLarge": "zu groß",
     "listMissing_one": "1 weitere war zu viel für diese Liste und ist hier nicht mehr zu sehen.",
     "listMissing_other": "{{count}} weitere waren zu viel für diese Liste und sind hier nicht mehr zu sehen.",
+    "unstored": "Der Speicher dieses Browsers ist voll. Änderungen, die noch nicht auf dem Server sind, gehen verloren, wenn du dieses Fenster schließt.",
+    "unstoredShort": "Browserspeicher voll – Fenster offen lassen",
     "fieldText": "Text",
     "fieldSize": "Umfang",
     "fieldNote": "Notiz",

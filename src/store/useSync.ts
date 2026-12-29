@@ -73,6 +73,8 @@ interface SyncState {
   pending: number
   message?: string
   conflict?: Conflict
+  /** the browser had no room to store the changes that are not sent yet: they are lost when this window closes */
+  unstored: boolean
   replaced: Replaced[]
   quarantine: Quarantined[]
   /** entries that were too many for these lists */
@@ -83,6 +85,7 @@ interface SyncState {
 export const useSync = create<SyncState>()((set) => ({
   status: 'connecting',
   pending: 0,
+  unstored: false,
   replaced: [],
   quarantine: [],
   missing: { replaced: 0, quarantine: 0 },
