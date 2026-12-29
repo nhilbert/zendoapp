@@ -19,6 +19,7 @@ import { todayISO } from '@/domain/dates'
 import { completeWithRecurrence, nextColor, statusInProject, uncomplete, withSingleNext } from '@/domain/taskRules'
 import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
+import { type Deletion, deletionOf, goalDeletion, restoreDeletion } from '@/domain/undo'
 
 export { STORE_VERSION, migratePersisted }
 import { compareProjects, projectGroup, urgencyComparator } from '@/domain/selectors'
@@ -47,17 +48,25 @@ interface State {
   reviews: Review[]
   settings: Settings
   seeded: boolean
+  /** The last deletion, for undo; only in memory and until the next one. */
+  lastDeletion: Deletion | null
+  /** Brings the last deleted records back; everything changed since stays as it is. */
+  undoDeletion: () => void
+  forgetDeletion: () => void
 
   // inbox
   addInboxItem: (text: string) => InboxItem
   updateInboxItem: (id: string, text: string) => void
   removeInboxItem: (id: string) => void
+  /** The item became something else (Clarify): it leaves the inbox, which is no deletion to undo. */
+  fileInboxItem: (id: string) => void
   deferInboxItem: (id: string) => void
 
   // projects
   addProject: (input: Partial<Project> & { name: string }) => Project
   updateProject: (id: string, patch: Partial<Project>) => void
   deleteProject: (id: string) => void
+  removeGoal: (projectId: string, goalId: string) => void
   /** Move a project within its section of the projects list: before the given project, or to the end (beforeId null). */
   reorderProject: (id: string, beforeId: string | null) => void
 
@@ -121,13 +130,23 @@ export const useStore = create<State>()(
       settings: DEFAULT_SETTINGS,
       seeded: false,
 
+      lastDeletion: null,
+      undoDeletion: () =>
+        set((s) => {
+          if (!s.lastDeletion) return {}
+          const { inbox, projects, tasks, events, blocks } = s
+          return { ...restoreDeletion({ inbox, projects, tasks, events, blocks }, s.lastDeletion), lastDeletion: null }
+        }),
+      forgetDeletion: () => set({ lastDeletion: null }),
+
       addInboxItem: (text) => {
         const item: InboxItem = { id: uid(), text: text.trim(), createdAt: now() }
         set((s) => ({ inbox: [...s.inbox, item] }))
         return item
       },
       updateInboxItem: (id, text) => set((s) => ({ inbox: s.inbox.map((i) => (i.id === id ? { ...i, text } : i)) })),
-      removeInboxItem: (id) => set((s) => ({ inbox: s.inbox.filter((i) => i.id !== id) })),
+      removeInboxItem: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'inbox', id) ?? s.lastDeletion, inbox: s.inbox.filter((i) => i.id !== id) })),
+      fileInboxItem: (id) => set((s) => ({ inbox: s.inbox.filter((i) => i.id !== id) })),
       deferInboxItem: (id) =>
         set((s) => {
           const item = s.inbox.find((i) => i.id === id)
@@ -163,11 +182,19 @@ export const useStore = create<State>()(
         }),
       deleteProject: (id) =>
         set((s) => ({
+          lastDeletion: deletionOf(s, 'project', id) ?? s.lastDeletion,
           projects: s.projects.filter((p) => p.id !== id),
           tasks: s.tasks.filter((t) => t.projectId !== id),
           blocks: s.blocks.filter((b) => b.projectId !== id),
           events: s.events.map((e) => (e.projectId === id ? { ...e, projectId: null } : e)),
         })),
+      removeGoal: (projectId, goalId) =>
+        set((s) => {
+          const project = s.projects.find((p) => p.id === projectId)
+          const gone = project && goalDeletion(project, goalId)
+          if (!gone) return {}
+          return { lastDeletion: gone, projects: s.projects.map((p) => (p === project ? { ...p, goals: p.goals!.filter((g) => g.id !== goalId), updatedAt: now() } : p)) }
+        }),
 
       addTask: (input) => {
         const task: Task = {
@@ -197,7 +224,7 @@ export const useStore = create<State>()(
           if (updated && updated.status === 'next') tasks = withSingleNext(tasks, id, updated.projectId)
           return { tasks }
         }),
-      deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
+      deleteTask: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'task', id) ?? s.lastDeletion, tasks: s.tasks.filter((t) => t.id !== id) })),
       setTaskStatus: (id, status) =>
         set((s) => {
           const target = s.tasks.find((t) => t.id === id)
@@ -273,7 +300,7 @@ export const useStore = create<State>()(
         return event
       },
       updateEvent: (id, patch) => set((s) => ({ events: s.events.map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
-      deleteEvent: (id) => set((s) => ({ events: s.events.filter((e) => e.id !== id) })),
+      deleteEvent: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'event', id) ?? s.lastDeletion, events: s.events.filter((e) => e.id !== id) })),
       importEvents: (incoming, source) => {
         let result = { total: 0, kept: 0, removed: 0 }
         set((s) => {
@@ -300,7 +327,7 @@ export const useStore = create<State>()(
         return block
       },
       updateBlock: (id, patch) => set((s) => ({ blocks: s.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) })),
-      removeBlock: (id) => set((s) => ({ blocks: s.blocks.filter((b) => b.id !== id) })),
+      removeBlock: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'block', id) ?? s.lastDeletion, blocks: s.blocks.filter((b) => b.id !== id) })),
 
       saveReview: (kind, date, notes) =>
         set((s) => {
@@ -314,9 +341,9 @@ export const useStore = create<State>()(
       updateSettings: (patch) => set((s) => ({ settings: { ...s.settings, ...patch } })),
       loadSample: (locale) => {
         const data = buildSampleData(locale)
-        set((s) => ({ ...data, settings: { ...s.settings, locale }, seeded: true }))
+        set((s) => ({ ...data, settings: { ...s.settings, locale }, seeded: true, lastDeletion: null }))
       },
-      clearAll: () => set({ inbox: [], projects: [], tasks: [], events: [], blocks: [], reviews: [], seeded: true }),
+      clearAll: () => set({ inbox: [], projects: [], tasks: [], events: [], blocks: [], reviews: [], seeded: true, lastDeletion: null }),
       exportData: () => {
         const s = get()
         return {
@@ -343,6 +370,7 @@ export const useStore = create<State>()(
           reviews: snap.reviews ?? [],
           settings: { ...DEFAULT_SETTINGS, ...(snap.settings ?? {}) },
           seeded: true,
+          lastDeletion: null,
         })
       },
     }),

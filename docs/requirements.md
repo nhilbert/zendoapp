@@ -55,7 +55,7 @@ Priority: **M** must, **S** should, **C** could.
 
 ### 5.2 Clarify (workflow page)
 - **CLR-1 (M) [P]** Process the inbox one item at a time, oldest first, with a progress counter. "Skip" moves the item to the end; nothing is put back silently.
-- **CLR-2 (M) [P]** Two steps: first only the decision (Action, Project, Meeting, Someday/maybe, Did it, Auto) with Trash at the bottom; details are asked only after the decision. Trash and Did it act immediately and move to the next item. Keys 1–5, 6 (trash), a (auto).
+- **CLR-2 (M) [P]** Two steps: first only the decision (Action, Project, Meeting, Someday/maybe, Did it, Auto) with Trash at the bottom; details are asked only after the decision. Trash and Did it act immediately and move to the next item. Keys 1–5, 6 (trash), a (auto); a key held down counts once. Trash can be undone (NF-9).
 - **CLR-3 (M) [P]** For an action: formulate the next action (verb-first), assign to project or chore, estimate (15 min … 1 day), priority, due date (deadlines only), planned date, optional note; option to make it the project's next action (pre-checked when the project has none). The planned date sits in the main form with a "Today" chip beside the date field (owner's request, 2026-11-25): one click plans the action for today, a second click clears it; the task drawer has the same chip. The due date stays under "More options".
 - **CLR-4 (M) [P]** For a project: name, optional first goal, first next action; the project is created and the action becomes its next action.
 - **CLR-5 (M) [P]** For a meeting: title, date, start/end, kind, location, project, note; it lands on the calendar.
@@ -171,6 +171,7 @@ Priority: **M** must, **S** should, **C** could.
 - **NF-9 Phone layout.** Below 768 px: bottom navigation (Today, Inbox, capture, Projects, More), Today as list/timeline toggle, Week stacked with a per-day block picker instead of drag, board columns swipe sideways, full-width drawer. Touch drag starts on a 250 ms long-press so normal swipes scroll; hover-only controls are always visible on touch; form text 16 px (no iOS zoom). Installable to the home screen (web manifest, touch icons; dark app icon, `scripts/make-icons.py`).
 - **NF-6 Accessibility.** Keyboard operability for all actions incl. drag and drop (keyboard sensor + non-drag alternatives); focus visible; contrast ≥ 4.5:1 for text; `prefers-reduced-motion` honoured; dark mode.
 - **NF-7 Data portability.** JSON export/import at any time; data model documented.
+- **NF-9 Undo [P].** One level of undo for deletions: an inbox item (also the trash in Clarify), an action, a project with its actions, blocks and meeting links, a meeting, a block, a goal. A quiet line names what was deleted with "Undo" (sidebar; on phones above the navigation; in focus mode bottom left) for 30 seconds or until the next deletion; Ctrl/⌘+Z does the same outside of text fields. Undo adds the deleted records again and leaves everything changed since alone. While private items are hidden, the line does not name a private one. Deleting a project first asks, with its name and what goes with it, and points to archiving.
 - **NF-8 Reliability.** Autosave on every change; no "save" buttons for data; backups rotate daily.
 
 ## 7. Out of scope (for now)

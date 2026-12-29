@@ -196,13 +196,20 @@
     "addMeeting": "+ Add a meeting…",
     "linkRecurring": "“{{title}}” is a recurring meeting. Link:",
     "delete": "Delete project",
-    "deleteConfirm": "Delete this project and all its actions?",
+    "deleteConfirm": "Delete the project “{{name}}”?",
     "statusPlanned": "Planned",
     "statusArchived": "Archived",
     "archivedHint": "This project is archived and read-only.",
     "unarchive": "Reactivate",
     "goals": "Goals",
-    "addGoal": "Add a goal…"
+    "addGoal": "Add a goal…",
+    "deleteTasks_one": "{{count}} action is deleted with it.",
+    "deleteTasks_other": "{{count}} actions are deleted with it.",
+    "deleteBlocks_one": "{{count}} week block is deleted with it.",
+    "deleteBlocks_other": "{{count}} week blocks are deleted with it.",
+    "deleteMeetings_one": "{{count}} meeting stays, without a project.",
+    "deleteMeetings_other": "{{count}} meetings stay, without a project.",
+    "deleteArchive": "To put it away, the status “Archived” is enough: everything is kept then."
   },
   "board": {
     "title": "Board",
@@ -446,7 +453,9 @@
     "agentsSince": "connected {{date}} by {{user}}",
     "agentsLastUsed": "last used {{date}}",
     "agentsDisconnectConfirm": "Disconnect {{name}}? It loses access immediately and has to be approved again.",
-    "agentsError": "Could not load or change the connections ({{error}}). Try again; until then they stay as they were."
+    "agentsError": "Could not load or change the connections ({{error}}). Try again; until then they stay as they were.",
+    "shortcutUndoKeys": "Ctrl/⌘ Z",
+    "shortcutUndo": "undo the last deletion"
   },
   "weekday": {
     "1": "Mon",
@@ -563,5 +572,11 @@
     "morning": "Morning",
     "afternoon": "Afternoon",
     "focus": "Focus"
+  },
+  "undo": {
+    "deleted": "Deleted: {{name}}",
+    "action": "Undo",
+    "shortcut": "Undo (Ctrl/⌘ + Z)",
+    "privateItem": "private item"
   }
 }

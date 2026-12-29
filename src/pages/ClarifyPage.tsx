@@ -144,8 +144,9 @@ export default function ClarifyPage() {
     if (step === 'form' && note) setNoteShown(true)
   }, [step, note])
 
-  const finish = () => {
-    if (item) store.removeInboxItem(item.id)
+  const finish = (deleted = false) => {
+    if (item && deleted) store.removeInboxItem(item.id)
+    else if (item) store.fileInboxItem(item.id)
     if (requested) setParams({})
   }
 
@@ -209,7 +210,7 @@ export default function ClarifyPage() {
   const choose = (k: Kind) => {
     if (!item) return
     if (k === 'trash') {
-      finish()
+      finish(true)
       return
     }
     if (k === 'didIt') {
@@ -247,6 +248,8 @@ export default function ClarifyPage() {
         if (e.key === 'Escape') setStep('kind')
         return
       }
+      // a key held down must not run through the next items
+      if (e.repeat) return
       const el = e.target as HTMLElement
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) return
       const n = Number(e.key)

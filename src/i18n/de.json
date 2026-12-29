@@ -196,13 +196,20 @@
     "addMeeting": "+ Termin verknüpfen…",
     "linkRecurring": "„{{title}}“ ist ein Serientermin. Verknüpfen:",
     "delete": "Projekt löschen",
-    "deleteConfirm": "Dieses Projekt und alle seine Aktionen löschen?",
+    "deleteConfirm": "Projekt „{{name}}“ löschen?",
     "statusPlanned": "Geplant",
     "statusArchived": "Archiviert",
     "archivedHint": "Dieses Projekt ist archiviert und schreibgeschützt.",
     "unarchive": "Wieder aktivieren",
     "goals": "Ziele",
-    "addGoal": "Ziel hinzufügen…"
+    "addGoal": "Ziel hinzufügen…",
+    "deleteTasks_one": "{{count}} Aktion wird mit gelöscht.",
+    "deleteTasks_other": "{{count}} Aktionen werden mit gelöscht.",
+    "deleteBlocks_one": "{{count}} Wochenblock wird mit gelöscht.",
+    "deleteBlocks_other": "{{count}} Wochenblöcke werden mit gelöscht.",
+    "deleteMeetings_one": "{{count}} Termin bleibt, ohne Projekt.",
+    "deleteMeetings_other": "{{count}} Termine bleiben, ohne Projekt.",
+    "deleteArchive": "Zum Ablegen genügt der Status „Archiviert“: Dann bleibt alles erhalten."
   },
   "board": {
     "title": "Board",
@@ -446,7 +453,9 @@
     "agentsSince": "verbunden am {{date}} von {{user}}",
     "agentsLastUsed": "zuletzt genutzt {{date}}",
     "agentsDisconnectConfirm": "{{name}} trennen? Der Zugriff endet sofort und muss neu freigegeben werden.",
-    "agentsError": "Verbindungen konnten nicht geladen oder geändert werden ({{error}}). Bitte erneut versuchen; bis dahin bleiben sie unverändert."
+    "agentsError": "Verbindungen konnten nicht geladen oder geändert werden ({{error}}). Bitte erneut versuchen; bis dahin bleiben sie unverändert.",
+    "shortcutUndoKeys": "Strg/⌘ Z",
+    "shortcutUndo": "letzte Löschung rückgängig machen"
   },
   "weekday": {
     "1": "Mo",
@@ -563,5 +572,11 @@
     "morning": "Vormittag",
     "afternoon": "Nachmittag",
     "focus": "Fokus"
+  },
+  "undo": {
+    "deleted": "Gelöscht: {{name}}",
+    "action": "Rückgängig",
+    "shortcut": "Rückgängig (Strg/⌘ + Z)",
+    "privateItem": "privater Eintrag"
   }
 }
