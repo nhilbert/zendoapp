@@ -516,6 +516,16 @@
     "fieldSize": "Umfang",
     "fieldNote": "Notiz"
   },
+  "dnd": {
+    "role": "verschiebbar",
+    "instructions": "Zum Verschieben Leertaste drücken, mit den Pfeiltasten bewegen, mit Leertaste ablegen, mit Escape abbrechen.",
+    "picked": "{{item}} aufgenommen.",
+    "over": "{{item}} über „{{target}}“.",
+    "overNothing": "{{item}} über keinem Ziel.",
+    "dropped": "{{item}} abgelegt auf „{{target}}“.",
+    "droppedNothing": "{{item}} losgelassen, nichts verschoben.",
+    "cancelled": "Verschieben abgebrochen: {{item}}."
+  },
   "focus": {
     "label": "Fokus",
     "start": "Fokus",

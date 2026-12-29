@@ -516,6 +516,16 @@
     "fieldSize": "Size",
     "fieldNote": "Note"
   },
+  "dnd": {
+    "role": "movable",
+    "instructions": "To move it, press Space, use the arrow keys, press Space to drop or Escape to cancel.",
+    "picked": "Picked up {{item}}.",
+    "over": "{{item}} over “{{target}}”.",
+    "overNothing": "{{item}} over no target.",
+    "dropped": "{{item}} dropped on “{{target}}”.",
+    "droppedNothing": "{{item}} released, nothing moved.",
+    "cancelled": "Moving cancelled: {{item}}."
+  },
   "focus": {
     "label": "Focus",
     "start": "Focus",

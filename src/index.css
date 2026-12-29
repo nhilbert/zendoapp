@@ -200,6 +200,12 @@
   }
 }
 
+/* Controls that appear on hover also appear when the keyboard reaches them. */
+.reveal:focus-visible,
+.reveal:has(:focus-visible) {
+  opacity: 1;
+}
+
 /* Touch screens have no hover: controls that appear on hover are always visible there. */
 @media (hover: none) {
   .reveal {
