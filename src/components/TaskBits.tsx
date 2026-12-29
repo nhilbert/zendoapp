@@ -168,9 +168,9 @@ export function TaskRow({ task, onMakeNext }: { task: Task; onMakeNext?: () => v
   const openTask = useUi((s) => s.openTask)
   return (
     <li className="group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[3px]" />
+      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[3px]" />
       <button type="button" onClick={() => openTask(task.id)} className="min-w-0 flex-1 text-left">
-        <div className={cx('text-[14px]', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[14px] wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject className="mt-1" />
       </button>
       {onMakeNext && task.status !== 'done' && (

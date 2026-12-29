@@ -410,11 +410,11 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
     >
       {/* the circle ticks off (or reopens) without dragging to Done; it neither starts a drag nor opens the task */}
       <span className="mt-px flex" onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onKeyDown={stop}>
-        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('status.done')} />
+        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} />
       </span>
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[13.5px] leading-snug', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[13.5px] leading-snug wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject={hideProject} className="mt-1.5" />
       </div>
     </div>

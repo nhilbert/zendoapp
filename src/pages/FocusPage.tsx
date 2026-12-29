@@ -109,9 +109,9 @@ export default function FocusPage() {
       <header className="mt-8 md:mt-14">
         <div className="flex items-center gap-3">
           <ProjectDot color={project.color} size={12} />
-          <h1 className="text-[24px] font-medium leading-tight tracking-[-0.02em] md:text-[30px]">{project.name}</h1>
+          <h1 className="min-w-0 text-[24px] wrap-anywhere font-medium leading-tight tracking-[-0.02em] md:text-[30px]">{project.name}</h1>
         </div>
-        {goal && <p className="mt-2 text-[15px] leading-relaxed text-ink-2">{goal}</p>}
+        {goal && <p className="mt-2 text-[15px] leading-relaxed text-ink-2 wrap-anywhere">{goal}</p>}
         <p className="tnum mt-3 text-[13px] text-ink-3">
           {blocked > 0
             ? t('focus.dayBlocked', { size: BLOCK_SIZE_LABEL[blocked as BlockSize] ?? String(blocked), hours: fmtHours(blocked * settings.dayCapacityHours * 60, locale) })
@@ -129,9 +129,9 @@ export default function FocusPage() {
         <SectionLabel>{t('focus.next')}</SectionLabel>
         {next ? (
           <div className="card flex items-start gap-4 px-5 py-4">
-            <Checkbox checked={false} onChange={(v) => completeTask(next.id, v)} className="mt-[7px]" />
+            <Checkbox checked={false} onChange={(v) => completeTask(next.id, v)} label={t('task.tickOff', { title: next.title })} className="mt-[7px]" />
             <button type="button" onClick={() => openTask(next.id)} className="min-w-0 flex-1 text-left">
-              <div className="text-[18px] leading-snug md:text-[21px]">{next.title}</div>
+              <div className="text-[18px] leading-snug wrap-anywhere md:text-[21px]">{next.title}</div>
               <TaskMeta task={next} hideProject className="mt-2" />
             </button>
           </div>

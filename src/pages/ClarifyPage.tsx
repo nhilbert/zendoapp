@@ -541,7 +541,7 @@ export default function ClarifyPage() {
             <span className="text-[13px] font-medium">{ai.status === 'done' ? t('clarify.aiSuggests', { kind: t(`clarify.kinds.${kind}`) }) : t(`clarify.kinds.${kind}`)}</span>
           </div>
           {ai.status === 'done' && ai.message && <p className="mt-2 text-[12px] leading-relaxed text-ink-3">{ai.message}</p>}
-          <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-[14px] leading-relaxed text-ink-2">{item.text}</p>
+          <p className="mt-3 line-clamp-3 whitespace-pre-wrap wrap-anywhere text-[14px] leading-relaxed text-ink-2">{item.text}</p>
           {related && <p className="fade-in mt-4 text-[13px] text-ink">{t(`clarify.related.${related.relation}`, { title: related.title })}</p>}
 
           <form

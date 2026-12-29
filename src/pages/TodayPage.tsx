@@ -345,7 +345,7 @@ function Leftovers({ tasks, today }: { tasks: Task[]; today: ISODate }) {
           const dueToday = task.dueDate === today
           return (
             <li key={task.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2">
-              <Checkbox checked={false} onChange={(v) => completeTask(task.id, v)} className="shrink-0" />
+              <Checkbox checked={false} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="shrink-0" />
               <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
                 <ProjectDot color={project?.color ?? null} size={6} />
                 <PriorityBar task={task} inline />
@@ -491,6 +491,7 @@ function EventBlock({ event, top, h, px, left, width }: { event: VisibleEvent; t
 }
 
 function TaskBlock({ task }: { task: Task }) {
+  const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
   const completeTask = useStore((s) => s.completeTask)
@@ -501,7 +502,7 @@ function TaskBlock({ task }: { task: Task }) {
       style={projectVars(project?.color ?? null)}
       className={cx('flex h-full items-start gap-2 overflow-hidden rounded-md border-l-2 px-2 py-1', task.status === 'done' ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
     >
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[2px] scale-90" />
+      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[2px] scale-90" />
       <div className="min-w-0">
         <div className="flex items-center gap-1.5 text-[12.5px] leading-tight">
           <PriorityBar task={task} inline />
@@ -525,13 +526,14 @@ function TaskBlock({ task }: { task: Task }) {
 }
 
 function PlanRow({ task, overlay }: { task: Task; overlay?: boolean }) {
+  const { t } = useTranslation()
   const completeTask = useStore((s) => s.completeTask)
   return (
     <div className={cx('flex items-start gap-3 rounded-lg px-2 py-2', overlay ? 'card w-[320px] shadow-[var(--shadow)]' : 'hover:bg-surface-2')}>
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[3px]" />
+      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[3px]" />
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[14px] leading-snug', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</div>
+        <div className={cx('text-[14px] leading-snug wrap-anywhere', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</div>
         <TaskMeta task={task} hidePlanned className="mt-1" />
       </div>
     </div>

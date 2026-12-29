@@ -6,39 +6,9 @@ import { dismissReplaced, restoreReplaced } from '@/sync/server'
 import { BLOCK_SIZE_LABEL, type BlockSize } from '@/domain/types'
 import { fmtDate, fmtTime, fmtWeekday } from '@/domain/dates'
 import { useLocale } from './TaskBits'
+import { useFieldLabel } from './fieldLabels'
 import { Button, Modal } from './ui'
 
-/** Label keys per field; per collection where the same field means something else. */
-const LABELS: Record<string, string> = {
-  title: 'task.title',
-  description: 'task.description',
-  projectId: 'task.project',
-  status: 'task.status',
-  priority: 'task.priority',
-  estimateMinutes: 'task.estimate',
-  dueDate: 'task.due',
-  plannedDate: 'task.planned',
-  recurrence: 'task.recurrence',
-  waitingFor: 'task.waitingFor',
-  private: 'privacy.private',
-  notes: 'task.notes',
-  name: 'project.name',
-  goals: 'project.goals',
-  color: 'project.color',
-  date: 'event.date',
-  kind: 'event.kind',
-  location: 'event.location',
-  availability: 'event.availability',
-  joinUrl: 'event.meetingLink',
-  text: 'sync.fieldText',
-  size: 'sync.fieldSize',
-  note: 'sync.fieldNote',
-}
-const LABELS_BY_COLLECTION: Record<string, Record<string, string>> = {
-  projects: { notes: 'project.notes', status: 'project.status', dueDate: 'project.due' },
-  events: { title: 'event.title', projectId: 'event.project' },
-  reviews: { notes: 'review.journal' },
-}
 /** Shown with their group's main field only. */
 const HIDDEN = new Set(['completedAt', 'statusBeforeDone', 'recurrenceAnchor', 'regularDates', 'ownAvailability'])
 const PROJECT_STATUS: Record<string, string> = { active: 'statusActive', planned: 'statusPlanned', someday: 'statusSomeday', archived: 'statusArchived' }
@@ -49,6 +19,7 @@ export default function ReplacedDialog() {
   const { t } = useTranslation()
   const tk = t as unknown as (key: string, options?: Record<string, unknown>) => string
   const locale = useLocale()
+  const fieldLabel = useFieldLabel()
   const open = useUi((s) => s.replacedOpen)
   const close = useUi((s) => s.closeReplaced)
   const replaced = useSync((s) => s.replaced)
@@ -80,10 +51,6 @@ export default function ReplacedDialog() {
     const parts = fields.filter((f) => !HIDDEN.has(f)).map((f) => one(r, f, values?.[f]))
     return parts.filter(Boolean).join(fields[0] === 'status' ? ' – ' : ' ') || '–'
   }
-  const label = (r: Replaced) => {
-    const f = r.fields?.[0] ?? ''
-    return tk(LABELS_BY_COLLECTION[r.collection]?.[f] ?? LABELS[f] ?? f) || f
-  }
   const when = (iso: string) => {
     const d = new Date(iso)
     const today = new Date().toDateString() === d.toDateString()
@@ -111,7 +78,7 @@ export default function ReplacedDialog() {
               {r.kind === 'field' ? (
                 <>
                   <p className="mt-1 text-[13px] text-ink-2">
-                    {label(r)}: {value(r, r.kept)}
+                    {fieldLabel(r.collection, r.fields?.[0] ?? '')}: {value(r, r.kept)}
                   </p>
                   <p className="text-[13px] text-ink-3">
                     {t('sync.replacedBy', { value: old, side: r.from === 'browser' ? t('sync.sideBrowser') : t('sync.sideServer'), time: when(r.replacedAt) })}

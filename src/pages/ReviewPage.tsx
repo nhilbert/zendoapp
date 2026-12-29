@@ -79,9 +79,9 @@ function TaskList({ items, empty }: { items: Task[]; empty?: string }) {
     <ul className="flex flex-col">
       {items.map((x) => (
         <li key={x.id} className="flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-          <Checkbox checked={x.status === 'done'} onChange={(v) => completeTask(x.id, v)} className="mt-[3px]" />
+          <Checkbox checked={x.status === 'done'} onChange={(v) => completeTask(x.id, v)} label={t('task.tickOff', { title: x.title })} className="mt-[3px]" />
           <button type="button" onClick={() => openTask(x.id)} className="min-w-0 flex-1 text-left">
-            <div className={cx('text-[14px]', x.status === 'done' && 'strike')}>{x.title}</div>
+            <div className={cx('text-[14px] wrap-anywhere', x.status === 'done' && 'strike')}>{x.title}</div>
             <TaskMeta task={x} className="mt-0.5" />
           </button>
         </li>
