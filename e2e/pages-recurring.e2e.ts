@@ -17,3 +17,22 @@ test('a recurring task moved in the drawer: once by default, from now on when ch
   await page.getByRole('button', { name: 'nur diesmal' }).click()
   await expect.poll(async () => (await stored()).regularDates?.plannedDate).toBe(today())
 })
+
+test('the first date of a series typed on the keyboard sets its rhythm', async ({ page, zendo }) => {
+  await zendo.change({ tasks: [task('Belege', { recurrence: 'weekly' })] })
+  const all = async () => (await zendo.state()).tasks as { status: string; plannedDate?: string; regularDates?: unknown }[]
+  await page.goto(`${zendo.url}/board`)
+  await page.getByText('Belege').first().click()
+  const drawer = page.locator('aside').last()
+  const day = addDaysISO(today(), 1)
+  const field = drawer.getByLabel('Geplant für', { exact: true })
+  await field.focus()
+  // month, day, year: the order of the test browser's date field
+  await page.keyboard.type(`${day.slice(5, 7)}${day.slice(8)}${day.slice(0, 4)}`, { delay: 30 })
+  await expect(field).toHaveValue(day)
+  await expect(page.getByText('nur diesmal')).toBeHidden()
+  await expect.poll(async () => (await all())[0]).toMatchObject({ plannedDate: day })
+  expect((await all())[0].regularDates).toBeUndefined()
+  await drawer.getByRole('checkbox').first().click()
+  await expect.poll(async () => (await all()).find((t) => t.status !== 'done')?.plannedDate).toBe(addDaysISO(day, 7))
+})

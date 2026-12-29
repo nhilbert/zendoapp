@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Task } from './types'
-import { completeWithRecurrence, repeatFromHere, statusInProject, uncomplete, withSeries } from './taskRules'
+import { completeWithRecurrence, movedOnce, repeatFromHere, statusInProject, uncomplete, withSeries, withSingleNext } from './taskRules'
 
 let n = 0
 const task = (over: Partial<Task> = {}): Task => ({
@@ -77,6 +77,20 @@ describe('recurring tasks', () => {
     expect(dated.regularDates).toBeUndefined()
     expect(followUp(dated).plannedDate).toBe('2026-02-11')
   })
+  it('a year half typed (0002, 0020, …) is no date of the series', () => {
+    const typed = (t: Task, day: string) => ['0002', '0020', '0202', '2026'].reduce((x, y) => edit(x, { plannedDate: `${y}-${day}` }), t)
+    const first = typed(task({ recurrence: 'weekly' }), '02-04')
+    expect(first.regularDates).toBeUndefined()
+    expect(followUp(first)).toMatchObject({ plannedDate: '2026-02-11', recurrenceAnchor: '2026-02-04' })
+    // typed over a real date it is a move like any other
+    expect(followUp(typed(task({ recurrence: 'weekly', plannedDate: '2026-02-02' }), '02-04')).plannedDate).toBe('2026-02-09')
+  })
+  it('a series stored with such a date goes by its real one', () => {
+    const stored = task({ recurrence: 'weekly', plannedDate: '2026-02-04', recurrenceAnchor: '0002-02-04', regularDates: { plannedDate: '0002-02-04' } })
+    expect(movedOnce(stored)).toBe(false)
+    expect(followUp(stored)).toMatchObject({ plannedDate: '2026-02-11', recurrenceAnchor: '2026-02-04' })
+    expect(followUp(edit(stored, { plannedDate: '2026-02-05' })).plannedDate).toBe('2026-02-11')
+  })
   it('another recurrence starts from the current date', () => {
     const weekly = edit(monthly(), { recurrence: 'weekly' })
     expect(followUp(weekly).dueDate).toBe('2026-03-07')
@@ -100,5 +114,27 @@ describe('recurring tasks', () => {
     const reopened = uncomplete(done, done[0])
     const again = completeWithRecurrence(reopened, reopened.find((x) => x.id === t.id)!)
     expect(again.map((x) => x.title)).toEqual(['Aufgabe', 'bearbeitet'])
+  })
+  it('completing again on a later day keeps the open follow-up instead of adding one', () => {
+    const t = task({ recurrence: 'weekly', plannedDate: '2026-02-02' })
+    const edited = completeWithRecurrence([t], t).map((x) => (x.id === t.id ? x : { ...x, title: 'bearbeitet', updatedAt: '2026-02-02T10:00:00.000Z' }))
+    const again = (tasks: Task[]) => {
+      vi.setSystemTime(new Date('2026-02-10T09:00:00'))
+      const reopened = uncomplete(tasks, tasks.find((x) => x.id === t.id)!)
+      return completeWithRecurrence(reopened, reopened.find((x) => x.id === t.id)!).filter((x) => x.status !== 'done')
+    }
+    expect(again(edited).map((x) => x.plannedDate)).toEqual(['2026-02-09'])
+    // the same when the follow-up is done and its own follow-up is open
+    vi.setSystemTime(new Date('2026-02-02T09:00:00'))
+    const later = completeWithRecurrence(edited, edited.find((x) => x.id !== t.id)!)
+    expect(again(later).map((x) => x.plannedDate)).toEqual(['2026-02-16'])
+  })
+  it('a follow-up that only lost its place as next action still goes when the completion is undone', () => {
+    const t = task({ recurrence: 'weekly', plannedDate: '2026-02-02', projectId: 'p', status: 'next' })
+    const other = task({ projectId: 'p' })
+    const done = completeWithRecurrence([t, other], t)
+    vi.setSystemTime(new Date('2026-02-02T09:05:00'))
+    const chosen = withSingleNext(done.map((x) => (x.id === other.id ? { ...x, status: 'next' as const } : x)), other.id, 'p')
+    expect(uncomplete(chosen, chosen.find((x) => x.id === t.id)!).map((x) => x.id)).toEqual([t.id, other.id])
   })
 })

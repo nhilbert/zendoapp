@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
+import { isPlausibleDay } from '@/domain/dates'
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ')
@@ -53,6 +54,31 @@ export function IconButton({ className, label, ...props }: ComponentProps<'butto
 
 export function Input({ className, ...props }: ComponentProps<'input'>) {
   return <input className={cx('field', className)} {...props} />
+}
+
+/**
+ * A date field for records saved while typing. The browser reports 0002-10-05 while "2026" is being typed;
+ * such a day stays in the field and is not passed on.
+ */
+export function DateInput({ value, onChange, onBlur, ...props }: Omit<ComponentProps<'input'>, 'type' | 'value' | 'onChange'> & { value: string; onChange: (date: string) => void }) {
+  const [typing, setTyping] = useState<string | null>(null)
+  return (
+    <Input
+      type="date"
+      value={typing ?? value}
+      onChange={(e) => {
+        const day = e.target.value
+        const complete = !day || isPlausibleDay(day)
+        setTyping(complete ? null : day)
+        if (complete) onChange(day)
+      }}
+      onBlur={(e) => {
+        setTyping(null)
+        onBlur?.(e)
+      }}
+      {...props}
+    />
+  )
 }
 
 export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {

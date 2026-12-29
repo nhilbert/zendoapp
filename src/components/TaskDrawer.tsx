@@ -3,12 +3,12 @@ import { useTranslation } from 'react-i18next'
 import { Trash2, X } from 'lucide-react'
 import type { Priority, Recurrence, Task, TaskStatus } from '@/domain/types'
 import { RECURRENCES, TASK_STATUSES } from '@/domain/types'
-import { repeatFromHere } from '@/domain/taskRules'
+import { movedOnce, repeatFromHere } from '@/domain/taskRules'
 import { useStore } from '@/store/useStore'
 import { useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { fmtDate, fmtTime } from '@/domain/dates'
-import { Button, Checkbox, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
+import { Button, Checkbox, DateInput, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
 import { PlannedDateInput, fmtEstimate, useLocale } from './TaskBits'
 
 const ESTIMATES = [15, 30, 60, 120, 240, 480] as const
@@ -112,18 +112,18 @@ export default function TaskDrawer() {
         {/* the planned day gets the wider column: it holds the "Today" chip beside the date */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_3fr]">
           <Field label={t('task.due')}>
-            <Input type="date" value={task.dueDate ?? ''} onChange={(e) => updateTask(task.id, { dueDate: e.target.value || undefined })} />
+            <DateInput value={task.dueDate ?? ''} onChange={(d) => updateTask(task.id, { dueDate: d || undefined })} />
           </Field>
           <Field label={t('task.planned')}>
             <PlannedDateInput value={task.plannedDate ?? ''} onChange={(d) => updateTask(task.id, { plannedDate: d || undefined, plannedStart: d ? task.plannedStart : undefined })} />
           </Field>
         </div>
-        {task.recurrence && (task.regularDates || once) && (
+        {task.recurrence && (movedOnce(task) || once) && (
           <div className="-mt-1 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
             {t('task.moveApplies')}
             <Segmented<'once' | 'always'>
               size="sm"
-              value={task.regularDates ? 'once' : 'always'}
+              value={movedOnce(task) ? 'once' : 'always'}
               onChange={(v) => {
                 if (v === 'always' && task.regularDates) {
                   setOnce({ regularDates: task.regularDates, recurrenceAnchor: task.recurrenceAnchor })
