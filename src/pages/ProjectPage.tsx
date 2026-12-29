@@ -7,6 +7,7 @@ import { PROJECT_COLORS } from '@/domain/types'
 import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO } from '@/domain/dates'
 import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { isTicked } from '@/store/ticking'
 import { useProjectTasks } from '@/store/visible'
 import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx, removeRow } from '@/components/ui'
 import { useUpLink } from '@/components/back'
@@ -208,7 +209,7 @@ export default function ProjectPage() {
             onSubmit={(e) => {
               e.preventDefault()
               if (!newTitle.trim()) return
-              addTask({ title: newTitle, projectId: project.id, status: next || hiddenNext ? 'todo' : 'next' })
+              addTask({ title: newTitle, projectId: project.id, status: (next && !isTicked(next)) || hiddenNext ? 'todo' : 'next' })
               setNewTitle('')
             }}
             className="mb-2 flex items-center gap-2 px-2"

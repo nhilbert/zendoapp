@@ -232,7 +232,7 @@ test('from a project, "back" and the link above lead to the list where it was le
 
 test('everything to tap answers on 44 px', async ({ browser, zendo }) => {
   await zendo.change({
-    projects: [project('p1', { goals: [{ id: 'g1', text: 'Ziel eins' }, { id: 'g2', text: 'Ziel zwei' }] }), project('p2')],
+    projects: [project('p1', { goals: [{ id: 'g1', text: 'Ziel eins' }, { id: 'g2', text: 'Ziel zwei' }] }), project('p2'), project('p3')],
     tasks: [
       task('plan a', { plannedDate: today(), dueDate: today() }), task('plan b', { plannedDate: today() }), task('old a', { plannedDate: day(-1) }), task('old b', { plannedDate: day(-1) }),
       task('block', { plannedDate: today(), plannedStart: '10:00', estimateMinutes: 30 }), task('next', { projectId: 'p1' }), task('todo', { projectId: 'p1', status: 'todo' }), task('other', { projectId: 'p2', status: 'todo' }),
@@ -246,7 +246,8 @@ test('everything to tap answers on 44 px', async ({ browser, zendo }) => {
   const tooSmall = () =>
     page.evaluate(() => {
       const out: string[] = []
-      for (const el of document.querySelectorAll<HTMLElement>('button,a[href],input,select,summary')) {
+      for (const el of (document.querySelector('aside[role=dialog]') ?? document).querySelectorAll<HTMLElement>('button,a[href],input,select,summary')) {
+        if (el.matches(':disabled') || !el.checkVisibility()) continue
         el.scrollIntoView({ block: 'center' })
         const b = el.getBoundingClientRect()
         const [cx, cy] = [b.left + b.width / 2, b.top + b.height / 2]
@@ -254,7 +255,13 @@ test('everything to tap answers on 44 px', async ({ browser, zendo }) => {
           const at = document.elementFromPoint(x, y)
           return !!at && (el.contains(at) || !!at.closest('label')?.contains(el))
         }
-        if (!b.width || !hits(cx, cy)) continue
+        if (!b.width) continue
+        if (!hits(cx, cy)) {
+          out.push(`${location.pathname} covered ${el.getAttribute('aria-label') ?? el.textContent ?? el.tagName}`)
+          continue
+        }
+        // what one sees of a control is its own, also where a neighbour's area is near
+        for (const y of [b.top + 2, b.bottom - 2]) if (!hits(cx, y) && !el.matches('.rounded-full')) out.push(`${location.pathname} neighbour answers ${el.getAttribute('aria-label') ?? el.textContent ?? el.tagName}`)
         const reach = (dx: number, dy: number) => {
           let n = 0
           while (n < 30 && hits(cx + dx * (n + 1), cy + dy * (n + 1))) n++
@@ -279,4 +286,83 @@ test('everything to tap answers on 44 px', async ({ browser, zendo }) => {
   await page.getByRole('button', { name: 'Zeitplan' }).tap()
   found.push(...(await tooSmall()))
   expect(found).toEqual([])
+})
+
+test('what was just ticked off is left alone by "all to today", a swipe and the question for a next step', async ({ browser, zendo }) => {
+  await zendo.change({
+    projects: [project('p1')],
+    tasks: [task('a', { plannedDate: day(-1), order: 1 }), task('b', { plannedDate: day(-1), order: 2 }), task('c', { plannedDate: day(-1), order: 3 }), task('nx', { projectId: 'p1', plannedDate: today() }), task('td', { projectId: 'p1', status: 'todo' })],
+  })
+  const page = await phone(browser, zendo)
+  await box(page, 'a').tap()
+  await page.getByRole('button', { name: 'Alle für heute' }).tap()
+  await expect.poll(async () => (await stored(zendo, 'b')).plannedDate).toBe(today())
+  expect(await stored(zendo, 'a')).toMatchObject({ status: 'done', plannedDate: day(-1) })
+
+  await expect(box(page, 'a')).toHaveCount(0)
+  const height = () => page.evaluate(() => document.documentElement.scrollHeight)
+  const before = await height()
+  const [, y] = await middle(page.getByText('nx', { exact: true }))
+  await box(page, 'nx').tap()
+  await finger(page, [[120, y], [270, y]])
+  await expect(page.getByRole('button', { name: 'Wählen' })).toHaveCount(0)
+  expect(await height()).toBe(before)
+  await expect(page.getByRole('button', { name: 'Wählen' })).toHaveCount(1)
+  expect(await stored(zendo, 'nx')).toMatchObject({ status: 'done', plannedDate: today() })
+})
+
+test('"Mehr" and the page one is on: only the sheet closes; "forward" gets past where a sheet was', async ({ browser, zendo }) => {
+  const page = await phone(browser, zendo, '/inbox')
+  const sheet = page.getByRole('dialog', { name: 'Mehr' })
+  const more = page.getByRole('button', { name: 'Mehr' })
+  await more.tap()
+  await sheet.getByRole('link', { name: 'Woche' }).tap()
+  await expect(page).toHaveURL(/\/week$/)
+  await more.tap()
+  await settled(page, 1)
+  await sheet.getByRole('link', { name: 'Woche' }).tap()
+  await expect(sheet).toHaveCount(0)
+  await settled(page, 0)
+  await more.tap()
+  await settled(page, 1)
+  await page.getByRole('link', { name: 'Heute' }).last().tap()
+  await expect(page).toHaveURL(/\/today$/)
+  await expect(sheet).toHaveCount(0)
+  await settled(page, 0)
+  await page.goBack()
+  await expect(page).toHaveURL(/\/week$/)
+  await page.goForward()
+  await expect(page).toHaveURL(/\/today$/)
+  await page.goBack()
+  await page.goBack()
+  await expect(page).toHaveURL(/\/inbox$/)
+})
+
+test('a note typed before its action was deleted comes back with it', async ({ browser, zendo }) => {
+  await zendo.change({ tasks: [task('one', { plannedDate: today() })] })
+  const page = await phone(browser, zendo)
+  page.on('dialog', (d) => void d.accept())
+  await page.getByText('one', { exact: true }).tap()
+  await drawer(page).getByPlaceholder(/Notiz/).fill('mit')
+  await drawer(page).getByRole('button', { name: 'Löschen' }).last().tap()
+  await page.getByRole('button', { name: 'Rückgängig' }).last().tap()
+  await expect.poll(async () => (await stored(zendo, 'one'))?.notes.map((n: { text: string }) => n.text)).toEqual(['mit'])
+})
+
+test('with the mouse: after a move the focus is not on "undo", so Space does not take it back', async ({ page, zendo }) => {
+  await zendo.change({ tasks: [task('one', { plannedDate: today() })] })
+  await page.goto(`${zendo.url}/today`)
+  const row = page.getByText('one', { exact: true })
+  const [x, y] = await middle(row)
+  const [tx, ty] = await middle(page.locator('section').first())
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x - 30, y, { steps: 5 })
+  await page.mouse.move(tx, ty, { steps: 10 })
+  await page.mouse.up()
+  await expect.poll(async () => !!(await stored(zendo, 'one')).plannedStart).toBe(true)
+  await page.waitForTimeout(200)
+  await page.keyboard.press('Space')
+  await page.waitForTimeout(300)
+  expect((await stored(zendo, 'one')).plannedStart).toBeTruthy()
 })

@@ -44,7 +44,8 @@ export function useVisibleTasks(opts: { includeInactive?: boolean } = {}): Liste
   }, [tasks, projects, hide, includeInactive])
 }
 
-function useListedTasks(): ListedTask[] {
+/** All actions, the hidden ones too, with those just ticked off in their old place: what a page says about them changes only when they go. */
+export function useListedTasks(): ListedTask[] {
   const tasks = useStore((s) => s.tasks)
   const was = useTicked((s) => s.was)
   return useMemo(() => withTicked(tasks, was), [tasks, was])

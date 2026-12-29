@@ -129,11 +129,11 @@ export function Droppable({
  * what letting go would do – strongly once it would. Mouse and pen are left to drag and drop.
  * The caller positions it (`relative` or `absolute`).
  */
-export function Swipeable({ children, className, style, right, left }: { children: ReactNode; className?: string; style?: CSSProperties; right: { label: string; run: () => void }; left: { label: string; run: () => void } }) {
+export function Swipeable({ children, className, style, right, left, disabled }: { disabled?: boolean; children: ReactNode; className?: string; style?: CSSProperties; right: { label: string; run: () => void }; left: { label: string; run: () => void } }) {
   const ref = useRef<HTMLDivElement>(null)
   const [at, setAt] = useState<{ d: number; dir: Direction; ready: boolean } | null>(null)
   const [settling, setSettling] = useState(false)
-  useSwipe(ref, {
+  useSwipe(ref, disabled ? null : {
     directions: ['right', 'left'],
     holds: true,
     onMove: (d, dir, ready) => {

@@ -9,11 +9,11 @@ import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours,
 import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, dayLoad, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { CalendarNotice } from '@/components/CalendarNotice'
-import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { useListedTasks, useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, Swipeable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Button, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
+import { Button, Chip, IconButton, SectionLabel, Segmented, cx, removeRow, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, TickBox, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { Journal } from '@/components/Journal'
 import { useNow } from '@/components/useNow'
@@ -50,7 +50,7 @@ export default function TodayPage() {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tasks = useVisibleTasks()
-  const allTasks = useStore((s) => s.tasks)
+  const allTasks = useListedTasks()
   const projects = useVisibleProjects()
   const events = useVisibleEvents()
   const blocks = useVisibleBlocks()
@@ -222,7 +222,7 @@ export default function TodayPage() {
                   <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} left={left} width={width} room={width * room} />
                 ))}
                 {lanes.tasks.map(({ item: { x, start, end }, left, width }) => (
-                  <Swipeable key={x.id} right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(left, width) }}>
+                  <Swipeable key={x.id} disabled={isTicked(x)} right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(left, width) }}>
                     <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
                       <TaskBlock task={x} h={((end - start) / SLOT) * px} room={width * room} />
                     </Draggable>
@@ -255,7 +255,7 @@ export default function TodayPage() {
                   <ul className="flex flex-col">
                     {untimed.map((x) => (
                       <li key={x.id}>
-                        <Swipeable right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="relative rounded-lg">
+                        <Swipeable disabled={isTicked(x)} right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="relative rounded-lg">
                           <Draggable id={`task:${x.id}`} label={x.title} className="rounded-lg" onClick={() => openTask(x.id)}>
                             <PlanRow task={x} />
                           </Draggable>
@@ -336,7 +336,7 @@ function Leftovers({ tasks, today }: { tasks: ListedTask[]; today: ISODate }) {
   const openTask = useUi((s) => s.openTask)
   const rescheduleTasks = useStore((s) => s.rescheduleTasks)
   if (tasks.length === 0) return null
-  const ids = tasks.map((x) => x.id)
+  const ids = tasks.filter((x) => !isTicked(x)).map((x) => x.id)
   return (
     <div>
       <SectionLabel>{t('today.leftover')}</SectionLabel>
@@ -349,6 +349,7 @@ function Leftovers({ tasks, today }: { tasks: ListedTask[]; today: ISODate }) {
           return (
             <li key={task.id}>
               <Swipeable
+                disabled={isTicked(task)}
                 right={{ label: t('swipe.tomorrow'), run: () => rescheduleTasks([task.id], addDaysISO(today, 1)) }}
                 left={{ label: t('swipe.unplan'), run: () => rescheduleTasks([task.id], undefined) }}
                 className="relative rounded-lg"
@@ -371,10 +372,10 @@ function Leftovers({ tasks, today }: { tasks: ListedTask[]; today: ISODate }) {
                       )}
                     </span>
                   </button>
-                  <IconButton label={t('today.toToday')} onClick={() => rescheduleTasks([task.id], today)}>
+                  <IconButton label={t('today.toToday')} disabled={isTicked(task)} onClick={(e) => removeRow(e.currentTarget, () => rescheduleTasks([task.id], today))}>
                     <Plus size={14} />
                   </IconButton>
-                  <IconButton label={t('today.unplan')} onClick={() => rescheduleTasks([task.id], undefined)}>
+                  <IconButton label={t('today.unplan')} disabled={isTicked(task)} onClick={(e) => removeRow(e.currentTarget, () => rescheduleTasks([task.id], undefined))}>
                     <X size={14} />
                   </IconButton>
                 </div>

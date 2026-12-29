@@ -64,4 +64,15 @@ describe('undo of ticks and moves', () => {
     s.undoDeletion()
     expect(now().plannedDate).toBe('2026-10-25')
   })
+
+  it('leaves another next action chosen since', () => {
+    const s = useStore.getState()
+    const p = s.addProject({ name: 'p' })
+    const nx = s.addTask({ title: 'nx', projectId: p.id, status: 'next' })
+    const td = s.addTask({ title: 'td', projectId: p.id, status: 'todo' })
+    s.completeTask(nx.id)
+    s.setTaskStatus(td.id, 'next')
+    s.undoDeletion()
+    expect(useStore.getState().tasks.map((t) => [t.title, t.status])).toEqual([['nx', 'todo'], ['td', 'next']])
+  })
 })

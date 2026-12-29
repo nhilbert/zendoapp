@@ -318,10 +318,10 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
 
   return (
     <Droppable id={`day:${date}`} label={`${fmtWeekday(date, locale)} ${fmtDate(date, locale)}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'quiet', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
-      <div className="relative w-16 shrink-0 pt-0.5">
+      <div className="relative w-16 shrink-0 pt-0.5 pointer-coarse:w-[88px]">
         {/* One "+" for a block or a meeting; no drag needed, so it works on phones and with the keyboard. */}
         {!compact && (
-          <label className="touch-size reveal absolute right-0 top-0 flex h-5 w-5 pointer-coarse:-right-3 pointer-coarse:-top-1 items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
+          <label className="touch-size reveal absolute right-0 top-0 flex h-5 w-5 pointer-coarse:z-[1] items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
             <span className="sr-only">{t('week.add')}</span>
             <Plus size={14} aria-hidden />
             <select
@@ -346,7 +346,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
             </select>
           </label>
         )}
-        <Link to={`/today?date=${date}`} className="hit block hover:text-accent">
+        <Link to={`/today?date=${date}`} className="hit block hover:text-accent pointer-coarse:w-11">
           <div className={cx('text-[11px] uppercase tracking-wide', isToday ? 'text-accent' : 'text-ink-3')}>{fmtWeekday(date, locale)}</div>
           <div className={cx('tnum text-[18px] leading-tight', isToday ? 'font-medium text-accent' : 'text-ink')}>{Number(date.slice(8, 10))}</div>
         </Link>

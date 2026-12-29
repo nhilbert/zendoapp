@@ -103,7 +103,10 @@ export function moveOf(s: Records, ids: string[], date?: string, start?: string)
 function undoStep(tasks: Task[], d: Deletion, now: string): Task[] {
   if (d.kind === 'done') {
     const target = tasks.find((t) => t.id === d.was![0].id)
-    return target?.status === 'done' ? uncomplete(tasks, target) : tasks
+    if (target?.status !== 'done') return tasks
+    // the project may have another next action by now: that one stays
+    const taken = target.statusBeforeDone === 'next' && !!target.projectId && tasks.some((t) => t.id !== target.id && t.projectId === target.projectId && t.status === 'next' && t.spawnedFrom !== target.id)
+    return uncomplete(tasks, target, taken ? 'todo' : undefined)
   }
   return tasks.map((t) => {
     const was = d.was!.find((w) => w.id === t.id)

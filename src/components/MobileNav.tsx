@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { type MouseEvent, useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChecks, MoreHorizontal, Plus, Settings, Sun } from 'lucide-react'
@@ -25,7 +25,7 @@ export default function MobileNav() {
   const openCapture = useUi((s) => s.openCapture)
   const trouble = useSyncTrouble()
   const [moreOpen, setMoreOpen] = useState(false)
-  useEffect(() => setMoreOpen(false), [location.pathname])
+  useEffect(() => setMoreOpen(false), [location.key])
   // The bar grows with the lines above its buttons; the page and the sheet leave that much room.
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -39,21 +39,31 @@ export default function MobileNav() {
   }, [])
   const inMore = MORE.some((m) => location.pathname.startsWith(m.to))
 
+  // From the sheet a page takes the sheet's place in the history; to the page one is on, the sheet only closes.
+  const goes = (to: string) => ({
+    replace: moreOpen,
+    onClick: (e: MouseEvent) => {
+      if (!moreOpen) return
+      if (to === location.pathname) e.preventDefault()
+      setMoreOpen(false)
+    },
+  })
+
   const tab = (isActive: boolean) =>
     cx('flex min-w-0 flex-1 flex-col items-center gap-0.5 pt-2 pb-1 text-[11px] transition-colors', isActive ? 'text-ink' : 'text-ink-3')
 
   return (
     <>
-      {moreOpen && <MoreSheet onClose={() => setMoreOpen(false)} />}
+      {moreOpen && <MoreSheet goes={goes} onClose={() => setMoreOpen(false)} />}
       <div ref={bar} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <UndoLine className="absolute inset-x-4 bottom-full mb-2 rounded-full border border-line bg-surface px-4 py-2" />
         <SyncNotice troubleOnly className="border-b border-line px-4 py-1.5" />
         <nav className="flex">
-          <NavLink to="/today" className={({ isActive }) => tab(isActive)}>
+          <NavLink to="/today" {...goes('/today')} className={({ isActive }) => tab(isActive)}>
             <Sun size={20} strokeWidth={1.75} />
             {t('nav.today')}
           </NavLink>
-          <NavLink to="/inbox" className={({ isActive }) => tab(isActive)}>
+          <NavLink to="/inbox" {...goes('/inbox')} className={({ isActive }) => tab(isActive)}>
             <Inbox size={20} strokeWidth={1.75} />
             {t('nav.inbox')}
           </NavLink>
@@ -62,7 +72,7 @@ export default function MobileNav() {
               <Plus size={22} strokeWidth={2} />
             </span>
           </button>
-          <NavLink to="/projects" className={({ isActive }) => tab(isActive)}>
+          <NavLink to="/projects" {...goes('/projects')} className={({ isActive }) => tab(isActive)}>
             <Folder size={20} strokeWidth={1.75} />
             {t('nav.projects')}
           </NavLink>
@@ -80,7 +90,7 @@ export default function MobileNav() {
 }
 
 /** The other pages. "Back", a swipe down or a tap beside it close it; a page chosen here takes its place in the history. */
-function MoreSheet({ onClose }: { onClose: () => void }) {
+function MoreSheet({ onClose, goes }: { onClose: () => void; goes: (to: string) => { replace: boolean; onClick: (e: MouseEvent) => void } }) {
   const { t } = useTranslation()
   const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
   const updateSettings = useStore((s) => s.updateSettings)
@@ -105,7 +115,7 @@ function MoreSheet({ onClose }: { onClose: () => void }) {
         <Handle className="mb-3" />
         <nav className="flex flex-col">
           {MORE.map(({ to, key, icon: Icon }) => (
-            <NavLink key={to} to={to} replace onClick={onClose} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-3 text-[15px]', isActive ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
+            <NavLink key={to} to={to} {...goes(to)} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-3 text-[15px]', isActive ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
               <Icon size={18} strokeWidth={1.75} className="text-ink-3" />
               {t(key)}
             </NavLink>

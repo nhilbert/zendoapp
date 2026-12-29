@@ -202,6 +202,8 @@ export default function TaskDrawer() {
             size="sm"
             onClick={() => {
               if (window.confirm(t('task.deleteConfirm'))) {
+                if (note.trim()) addTaskNote(task.id, note) // so that undo brings it back too
+                typed.current = ''
                 deleteTask(task.id)
                 close()
               }

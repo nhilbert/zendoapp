@@ -5,7 +5,8 @@ import { useLocation, useNavigate } from 'react-router'
  * "Back" (the button, or the gesture from the edge of the screen) closes what is open before it leaves the page.
  * Every open panel – task, meeting, menu, list – holds one entry in the browser's history, on top of its page's.
  * Entries carry how many panels were open (`panels`); `settle` brings history and screen together again whenever
- * one of them changed. Not CloseWatcher: Safari has it only from 27.3 on, and one way for all browsers is testable.
+ * one of them changed. Stepping back takes the browser a moment: never close a panel and follow a link only later;
+ * both in one event is fine. Not CloseWatcher: Safari has it only from 27.3 on, and one way for all browsers is testable.
  */
 const open: { close: () => void }[] = []
 let timer: number | undefined
@@ -51,6 +52,9 @@ function onPop(): void {
   if (!ours) for (const panel of open.slice(held()).reverse()) panel.close()
   settleSoon()
 }
+
+/** A page opened now takes the place of the panel's entry (`replace`): else "forward" would stop at an entry whose panel is gone. */
+export const panelOpen = (): boolean => open.length > 0
 
 /** Escape: the same as "back" with something open. False when nothing is. */
 export function closeTop(): boolean {

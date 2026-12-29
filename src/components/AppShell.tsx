@@ -10,7 +10,8 @@ import EventDialog from './EventDialog'
 import SyncConflictDialog from './SyncConflictDialog'
 import ReplacedDialog from './ReplacedDialog'
 import MobileNav from './MobileNav'
-import { closeTop, useBackOnNavigation } from './back'
+import { isStep } from '@/domain/undo'
+import { closeTop, panelOpen, useBackOnNavigation } from './back'
 import SyncNotice from './SyncNotice'
 import UndoLine from './UndoLine'
 import { Kbd, cx, isTyping, modalOpen } from './ui'
@@ -43,11 +44,12 @@ export default function AppShell() {
     const id = window.setTimeout(() => useStore.getState().forgetDeletion(), UNDO_MS)
     return () => window.clearTimeout(id)
   }, [lastDeletion])
+  // Moves and ticks do not: a key pressed next (Space to scroll) would take them back.
   // Whoever deleted something with the focus on it (its row, its drawer) goes on at "Undo", unless the list has a next row.
   useEffect(
     () =>
       useStore.subscribe((s, before) => {
-        if (!s.lastDeletion || s.lastDeletion === before.lastDeletion || document.activeElement === document.body) return
+        if (!s.lastDeletion || isStep(s.lastDeletion) || s.lastDeletion === before.lastDeletion || document.activeElement === document.body) return
         window.setTimeout(() => {
           if (document.activeElement === document.body) [...document.querySelectorAll<HTMLElement>('[data-undo]')].find((b) => b.getClientRects().length > 0)?.focus({ preventScroll: true })
         })
@@ -90,7 +92,7 @@ export default function AppShell() {
         const hit = NAV.find((n) => n.shortcut === e.key)
         if (hit) {
           e.preventDefault()
-          navigate(hit.to)
+          navigate(hit.to, { replace: panelOpen() })
         }
         return
       }

@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, overdueTasks, plannedVsActual, projectsWithoutNextAction, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
-import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { useListedTasks, useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { Button, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
@@ -94,7 +94,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
   const locale = useLocale()
   const today = useToday()
   const tasks = useVisibleTasks()
-  const allTasks = useStore((s) => s.tasks)
+  const allTasks = useListedTasks()
   const events = useVisibleEvents()
   const blocks = useVisibleBlocks()
   const projects = useVisibleProjects()
@@ -195,7 +195,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
   const locale = useLocale()
   const today = useToday()
   const tasks = useVisibleTasks()
-  const allTasks = useStore((s) => s.tasks)
+  const allTasks = useListedTasks()
   const projects = useVisibleProjects()
   const blocks = useVisibleBlocks()
   const settings = useStore((s) => s.settings)
@@ -252,7 +252,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
             <ul className="flex flex-col gap-1 text-[13px]">
               {missing.map((p) => (
                 <li key={p.id}>
-                  <Link to={`/projects/${p.id}`} className="hit flex items-center gap-2 text-amber hover:underline">
+                  <Link to={`/projects/${p.id}`} className="touch-row flex items-center gap-2 text-amber hover:underline">
                     <ProjectDot color={p.color} /> {p.name}
                   </Link>
                 </li>
