@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Sparkles, Trash2 } from 'lucide-react'
@@ -269,7 +269,8 @@ export default function ClarifyPage() {
   }, [awaiting, key, step, proposed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard: 1–5 choose, 6 trash, a auto, Enter takes the proposal (step 1); Escape goes back (step 2).
-  useEffect(() => {
+  // Before the paint: a key pressed right after a proposal shows up already means that proposal.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return
       if (step === 'form') {
