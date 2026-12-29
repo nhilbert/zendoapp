@@ -4,11 +4,12 @@ import { useTranslation } from 'react-i18next'
 import { ArrowLeft, ChevronDown, ChevronUp, Plus, Target, X } from 'lucide-react'
 import type { ProjectStatus, Task } from '@/domain/types'
 import { PROJECT_COLORS } from '@/domain/types'
-import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO, todayISO } from '@/domain/dates'
+import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO } from '@/domain/dates'
 import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useProjectTasks } from '@/store/visible'
-import { Button, Checkbox, IconButton, Input, Select, SectionLabel, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx } from '@/components/ui'
+import { useToday } from '@/components/useNow'
 import { ProjectDot, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { ProjectMeetings } from '@/components/ProjectMeetings'
 
@@ -19,6 +20,7 @@ export default function ProjectPage() {
   const { id } = useParams()
   const project = useStore((s) => s.projects.find((p) => p.id === id))
   const { tasks, hiddenNext } = useProjectTasks(id)
+  const today = useToday()
   const blocks = useStore((s) => s.blocks)
   const settings = useStore((s) => s.settings)
   const updateProject = useStore((s) => s.updateProject)
@@ -67,7 +69,7 @@ export default function ProjectPage() {
   const waiting = mine.filter((x) => x.status === 'waiting')
   const someday = mine.filter((x) => x.status === 'someday')
   const done = mine.filter((x) => x.status === 'done')
-  const horizonStart = startOfWeekISO(todayISO())
+  const horizonStart = startOfWeekISO(today)
   const horizonEnd = addDaysISO(horizonStart, 14)
   const myBlocks = blocks.filter((b) => b.projectId === project.id && b.date >= horizonStart && b.date < horizonEnd).sort((a, b) => a.date.localeCompare(b.date))
 
@@ -107,7 +109,7 @@ export default function ProjectPage() {
         </label>
         <label className="flex items-center gap-2 text-ink-2">
           {t('project.due')}
-          <Input type="date" value={project.dueDate ?? ''} onChange={(e) => updateProject(project.id, { dueDate: e.target.value || undefined })} className="h-8 w-40 text-[13px]" />
+          <DateInput value={project.dueDate ?? ''} onChange={(d) => updateProject(project.id, { dueDate: d || undefined })} className="h-8 w-40 text-[13px]" />
         </label>
         <div className="ml-auto flex items-center gap-1.5">
           {PROJECT_COLORS.map((c) => (

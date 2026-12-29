@@ -35,3 +35,35 @@ test('leaving the field without having typed does not take back a change made el
   await page.waitForTimeout(1500)
   expect(await noteOf(zendo, today())).toBe('neu')
 })
+
+test('what another device adds while someone types here is kept as well, and the caret stays', async ({ page, zendo }) => {
+  const other = (notes: string) => zendo.change({ reviews: [{ id: `daily:${today()}`, kind: 'daily', date: today(), notes, updatedAt: new Date().toISOString() }] })
+  await other('alt')
+  await page.goto(`${zendo.url}/today`)
+  const field = page.getByLabel('Notizen')
+  await expect(field).toHaveValue('alt')
+  await field.focus()
+  await page.keyboard.press('End')
+  await page.keyboard.type(' x')
+  await other('alt\nvom Handy')
+  await page.locator('html').evaluate((el) => el.dispatchEvent(new Event('focus', { bubbles: true })))
+  await expect(async () => {
+    await page.keyboard.type('y')
+    expect(await field.inputValue()).toContain('vom Handy')
+  }).toPass()
+  await page.keyboard.type('z')
+  await expect(field).toHaveValue(/^alt xy+z\n\nvom Handy$/)
+  await expect.poll(() => noteOf(zendo, today())).toMatch(/^alt xy+z\n\nvom Handy$/)
+})
+
+test('a note is saved while someone types without a pause', async ({ page, zendo }) => {
+  await page.goto(`${zendo.url}/today`)
+  await page.getByLabel('Notizen').focus()
+  let saved = false
+  for (let i = 0; i < 24 && !saved; i++) {
+    await page.keyboard.type('a')
+    await page.waitForTimeout(300)
+    saved = !!(await noteOf(zendo, today()))
+  }
+  expect(saved).toBe(true)
+})

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MapPin, Repeat, Video } from 'lucide-react'
 import type { Project } from '@/domain/types'
-import { fmtDate, fmtTime, fmtWeekday, nowHHMM, todayISO } from '@/domain/dates'
+import { fmtDate, fmtTime, fmtWeekday } from '@/domain/dates'
 import { upcomingMeetings } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
@@ -10,6 +10,7 @@ import { useVisibleEvents, type VisibleEvent } from '@/store/visible'
 import { Button, SectionLabel, Select } from './ui'
 import { JoinLink } from './JoinLink'
 import { useLocale } from './TaskBits'
+import { useNow } from './useNow'
 
 /**
  * A project's upcoming meetings and a picker to link more (PRJ-10). Masked private meetings show
@@ -24,8 +25,7 @@ export function ProjectMeetings({ project, readOnly }: { project: Project; readO
   const openEvent = useUi((s) => s.openEvent)
   const [pendingId, setPendingId] = useState<string | null>(null)
 
-  const today = todayISO()
-  const now = nowHHMM()
+  const { today, now } = useNow()
   const shown = events.filter((e) => !e.masked)
   const mine = upcomingMeetings(shown, project.id, today, now)
   const unlinked = upcomingMeetings(shown, null, today, now)

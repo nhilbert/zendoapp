@@ -47,7 +47,18 @@ export default function AppShell() {
   useEffect(() => {
     let pendingGo = false
     let timer: number | undefined
+    // The field someone is typing in can go away under their hands (a new day, a change from elsewhere):
+    // the rest of the word is not meant as shortcuts.
+    let typed: { field: Element; at: number } | null = null
+    const onPointer = () => (typed = null)
     const onKey = (e: KeyboardEvent) => {
+      const letter = e.key.length === 1 && !e.metaKey && !e.ctrlKey && !e.altKey
+      if (isTyping(e.target)) typed = letter ? { field: e.target as Element, at: Date.now() } : null
+      else if (letter && typed && !typed.field.isConnected && Date.now() - typed.at < 2_000) {
+        typed.at = Date.now()
+        e.preventDefault()
+        return
+      }
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
         // in a field the browser undoes the typing
         if (isTyping(e.target) || !useStore.getState().lastDeletion) return
@@ -87,8 +98,10 @@ export default function AppShell() {
       }
     }
     window.addEventListener('keydown', onKey)
+    window.addEventListener('pointerdown', onPointer)
     return () => {
       window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onPointer)
       window.clearTimeout(timer)
     }
   }, [navigate, openCapture, closeAll]) // eslint-disable-line react-hooks/exhaustive-deps

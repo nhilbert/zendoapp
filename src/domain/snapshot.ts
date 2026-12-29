@@ -23,6 +23,21 @@ export function joinNotes(a: string, b: string): string {
   return `${x}\n\n${y}`
 }
 
+/**
+ * A note being typed (`mine`) whose stored text (`base`) was changed elsewhere (`theirs`) meanwhile: what each
+ * side added is kept. Additions are fragments, so unlike in joinNotes one that merely occurs in the other text counts.
+ */
+export function mergeTyped(base: string, mine: string, theirs: string): string {
+  if (theirs === base || theirs === mine) return mine
+  if (mine === base) return theirs
+  if (mine.includes(theirs) || theirs.includes(mine)) return joinNotes(mine, theirs)
+  const added = (text: string) => (base.trim() && text.startsWith(base) && /^[^\p{L}\p{N}]/u.test(text.slice(base.length)) ? text.slice(base.length).trimStart() : null)
+  const [other, own] = [added(theirs), added(mine)]
+  if (other !== null) return `${mine}\n\n${other}`
+  if (own !== null) return `${theirs.trimEnd()}\n\n${own}`
+  return joinNotes(mine, theirs)
+}
+
 /** Several records for the same day or week as one, under its fixed id; the text written first comes first. */
 export function joinReviews(reviews: Rec[]): Rec {
   const [first, ...rest] = [...reviews].sort((a, b) => (String(a.updatedAt) < String(b.updatedAt) ? -1 : 1))
