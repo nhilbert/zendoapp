@@ -53,7 +53,10 @@ describe('daily backup', () => {
     writeFileSync(path.join(dir, 'blocked'), '')
     const b = new Backups(db, file, path.join(dir, 'blocked', 'backups'))
     expect(b.daily()).toBeNull()
-    expect(b.status()).toMatchObject({ lastBackup: null, lastError: expect.any(String) })
+    expect(b.status()).toEqual({ lastBackup: null, lastError: 'failed' })
+    // a text kept by an earlier version is not handed out either
+    new Repo(db).setMeta('backup_error', `EEXIST: ${dir}`)
+    expect(b.status().lastError).toBe('failed')
     const good = new Backups(db, file, path.join(dir, 'backups'))
     expect(good.daily()).not.toBeNull()
     expect(good.status()).toMatchObject({ lastBackup: expect.any(String), lastError: null })

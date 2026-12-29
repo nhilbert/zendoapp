@@ -69,8 +69,8 @@ export function safetyCopy(db: DatabaseSync, dir: string, reason: string, keep =
 export interface BackupStatus {
   /** when a daily copy was last written, null: never */
   lastBackup: string | null
-  /** the last attempt failed with this; null once one worked again */
-  lastError: string | null
+  /** the last attempt failed (why is in the server's log); null once one worked again */
+  lastError: 'failed' | null
 }
 
 const LAST = 'backup_last'
@@ -98,7 +98,7 @@ export class Backups {
     } catch (err) {
       console.error('The daily backup failed:', err)
       try {
-        setMeta(this.db, ERROR, err instanceof Error ? err.message : String(err))
+        setMeta(this.db, ERROR, 'failed')
       } catch {
         /* the disk may be full: the log has it */
       }
@@ -112,6 +112,6 @@ export class Backups {
   }
 
   status(): BackupStatus {
-    return { lastBackup: getMeta(this.db, LAST) ?? null, lastError: getMeta(this.db, ERROR) || null }
+    return { lastBackup: getMeta(this.db, LAST) ?? null, lastError: getMeta(this.db, ERROR) ? 'failed' : null }
   }
 }
