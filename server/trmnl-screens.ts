@@ -19,6 +19,7 @@ import {
   visibleBlocks,
   WORKSHOP_FULL_DAY_MINUTES,
 } from '../src/domain/selectors.ts'
+import { layoutLanes } from '../src/domain/lanes.ts'
 import { translator, type Translate } from './i18n.ts'
 
 /**
@@ -237,30 +238,6 @@ function slotsOf(c: Ctx): { slots: Slot[]; allDay: CalendarEvent[] } {
   return { slots: slots.sort((a, b) => a.start - b.start || b.end - a.end), allDay: events.filter((e) => e.allDay) }
 }
 
-/** Side-by-side lanes for overlapping items: each cluster of overlaps is split into as many lanes as it needs. */
-function lanes(slots: Slot[]): { slot: Slot; lane: number; of: number }[] {
-  const out: { slot: Slot; lane: number; of: number }[] = []
-  let cluster: { slot: Slot; lane: number; of: number }[] = []
-  let ends: number[] = []
-  let clusterEnd = -1
-  const flush = () => {
-    for (const x of cluster) x.of = ends.length
-    out.push(...cluster)
-    cluster = []
-    ends = []
-  }
-  for (const slot of slots) {
-    if (slot.start >= clusterEnd) flush()
-    let lane = ends.findIndex((end) => end <= slot.start)
-    if (lane < 0) lane = ends.push(0) - 1
-    ends[lane] = slot.end
-    clusterEnd = Math.max(clusterEnd, slot.end)
-    cluster.push({ slot, lane, of: 0 })
-  }
-  flush()
-  return out
-}
-
 function scheduleTimeline(c: Ctx): string {
   const { d, t } = c
   const { slots, allDay } = slotsOf(c)
@@ -277,7 +254,7 @@ function scheduleTimeline(c: Ctx): string {
   const step = to - from > 12 * 60 ? 120 : 60
   let grid = ''
   for (let m = from; m < to; m += step) grid += `<div class="z-hour" style="top:${pct(m)}"><span>${esc(fmtTime(minutesToHHMM(m), c.locale).slice(0, 2))}</span></div>`
-  for (const { slot, lane, of } of lanes(slots)) {
+  for (const { item: slot, lane, of } of layoutLanes(slots)) {
     const short = slot.end - slot.start < 45
     const range = `${fmtTime(minutesToHHMM(slot.start), c.locale)}–${fmtTime(minutesToHHMM(slot.end), c.locale)}`
     grid +=

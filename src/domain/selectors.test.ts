@@ -40,6 +40,34 @@ describe('dayCapacity', () => {
   })
 })
 
+describe('overlapping meetings', () => {
+  const at = (start: string, end: string, projectId: string | null = null, p: Partial<CalendarEvent> = {}) => ev({ start, end, projectId, ...p })
+  const cap = (events: CalendarEvent[]) => dayCapacity(DATE, settings, events, [], [])
+  it('minutes shared by two meetings count once', () => {
+    expect(cap([at('09:00', '10:00'), at('09:30', '10:30')]).meetingMinutes).toBe(90)
+    expect(cap([at('09:00', '12:00'), at('10:00', '11:00')]).meetingMinutes).toBe(180)
+    expect(cap([at('09:00', '10:00'), at('10:00', '11:00')]).meetingMinutes).toBe(120)
+  })
+  it('shared minutes belong to the project of the meeting that starts first', () => {
+    const c = cap([at('09:30', '10:30', 'b'), at('09:00', '10:00', 'a'), at('09:15', '09:45', 'c')])
+    expect(c.meetingsByProject).toEqual([
+      { projectId: 'a', minutes: 60 },
+      { projectId: 'b', minutes: 30 },
+    ])
+  })
+  it('a free meeting shares nothing, and minutes outside the budget window neither', () => {
+    expect(cap([at('09:00', '10:00', null, { availability: 'free' }), at('09:30', '10:30')]).meetingMinutes).toBe(60)
+    expect(cap([at('06:00', '08:00'), at('06:30', '09:00')]).meetingMinutes).toBe(120)
+  })
+  it('a short workshop still costs half a day, plus what a meeting adds outside of it', () => {
+    const w = { kind: 'workshop' as const }
+    expect(cap([at('09:00', '11:00', null, w), at('10:00', '11:00')]).meetingMinutes).toBe(300)
+    expect(cap([at('09:00', '11:00', null, w), at('10:30', '12:00')]).meetingMinutes).toBe(360)
+    expect(cap([at('08:30', '09:30'), at('09:00', '11:00', null, w)]).meetingMinutes).toBe(330)
+    expect(cap([at('08:30', '09:30'), at('09:00', '15:00', null, w)]).fullDay).toBe(true)
+  })
+})
+
 describe('nextOccurrence', () => {
   it('handles month ends and quarters', () => {
     expect(nextOccurrence('2026-01-31', 'monthly')).toBe('2026-02-28')

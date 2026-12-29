@@ -99,11 +99,11 @@ Priority: **M** must, **S** should, **C** could.
 - **WK-4 (M) [P]** Over-capacity days are marked in amber.
 - **WK-8 (M) [P]** A block absorbs its project's meetings that day: the project consumes the larger of the block and its meetings (½ day + 1 h meeting = 4 h; ¼ day + 3 h of meetings = 3 h). Meetings without a project, or of projects without a block that day, count separately. The ring shows absorbed meeting time darker inside the project's segment; a block whose meetings exceed it shows the actual hours.
 - **WK-5 (S) [ ]** Weekly objectives (max 3) stated for the week; shown on Today.
-- **WK-6 (M) [P]** Workshop rule: a workshop of five hours or more blocks the whole day; a shorter workshop blocks at least half a day. Everything else counts by its duration. (Buffer/travel blocks: later.)
+- **WK-6 (M) [P]** Workshop rule: a workshop of five hours or more blocks the whole day; a shorter workshop blocks at least half a day. Everything else counts by its duration; minutes that overlapping meetings share count once, for the meeting that starts first (and its project). (Buffer/travel blocks: later.)
 - **WK-7 (C) [P]** AI proposal of a week allocation from deadlines, open work and free capacity (AI-4).
 
 ### 5.8 Daily planning
-- **DAY-1 (M) [P]** Today view with a timeline (working hours, extended to cover all events) in two lanes: calendar (left) and plan (right). Left open over midnight (or a sleeping computer), Today, Week, review and focus follow to the new day; a day or week chosen by hand stays.
+- **DAY-1 (M) [P]** Today view with a timeline (working hours, extended to cover all events) in two lanes: calendar (left) and plan (right). Overlapping meetings, and overlapping timed actions, lie side by side. Left open over midnight (or a sleeping computer), Today, Week, review and focus follow to the new day; a day or week chosen by hand stays.
 - **DAY-2 (M) [P]** Candidates panel: overdue, due today, next actions of projects that have a block today, chores up next. One click adds a candidate to the day; drag into a time slot to timebox it.
 - **DAY-3 (M) [P]** Capacity line: meetings · planned · free hours for the day.
 - **DAY-4 (S) [ ]** Load warning when planned work exceeds ~70–80 % of free time (planning fallacy guard).

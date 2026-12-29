@@ -161,21 +161,28 @@ export function dayCapacity(
   let fullDay = false
   const windowStart = hhmmToMinutes(settings.budgetStart)
   const windowEnd = hhmmToMinutes(settings.budgetEnd)
-  // Meeting minutes per project (null = no project), each event clipped to the budget window.
+  // Meeting minutes per project (null = no project), each event clipped to the budget window. Minutes two
+  // meetings share count once, for the one that starts first (the longer one, if both start together).
   const byProject = new Map<string | null, number>()
-  for (const e of eventsOn(events, date).filter(isBlocking)) {
+  let covered = 0 // end of the latest meeting so far; they come in the order they start
+  const byStart = (a: CalendarEvent, b: CalendarEvent) => hhmmToMinutes(a.start) - hhmmToMinutes(b.start) || hhmmToMinutes(b.end) - hhmmToMinutes(a.end)
+  for (const e of eventsOn(events, date).filter(isBlocking).sort(byStart)) {
     if (e.allDay) {
       fullDay = true
       continue
     }
     // Only the overlap with the budget window counts: evening and early-morning events are free of charge.
-    const dur = Math.max(0, Math.min(hhmmToMinutes(e.end), windowEnd) - Math.max(hhmmToMinutes(e.start), windowStart))
+    const start = Math.max(hhmmToMinutes(e.start), windowStart)
+    const end = Math.min(hhmmToMinutes(e.end), windowEnd)
+    const dur = Math.max(0, end - start)
     if (dur === 0) continue
-    let cost = dur
+    let cost = Math.max(0, end - Math.max(start, covered))
+    covered = Math.max(covered, end)
     if (e.kind === 'workshop') {
       if (dur >= WORKSHOP_FULL_DAY_MINUTES) fullDay = true
-      cost = Math.max(dur, dayLength / 2)
+      cost += Math.max(0, dayLength / 2 - dur)
     }
+    if (cost === 0) continue
     const key = e.projectId ?? null
     byProject.set(key, (byProject.get(key) ?? 0) + cost)
   }

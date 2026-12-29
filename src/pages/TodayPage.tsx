@@ -17,11 +17,21 @@ import { Journal } from '@/components/Journal'
 import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
+import { layoutLanes } from '@/domain/lanes'
 
 const SLOT = 30 // minutes
 const MIN_PX = 22 // minimum px per slot; the grid stretches to fill the viewport
 const PHONE_PX = 30 // fixed slot height on phones (comfortable touch targets, page scrolls)
 const LABEL_W = 52
+
+/** The stretch an item covers on the timeline: never less than a slot, so a short one keeps its title. */
+function drawn(start: string, minutes: number) {
+  const from = hhmmToMinutes(start)
+  return { start: from, end: from + Math.max(SLOT, minutes) }
+}
+
+/** Side by side with whatever overlaps it. */
+const laneStyle = (lane: number, of: number) => ({ left: `${(lane / of) * 100}%`, width: of > 1 ? `calc(${100 / of}% - 2px)` : '100%' })
 
 export default function TodayPage() {
   const { t } = useTranslation()
@@ -199,15 +209,13 @@ export default function TodayPage() {
               {/* Slot droppables cover full width; content lanes sit on top with pointer-events on blocks only */}
               <div className="pointer-events-none absolute inset-y-0 right-0" style={{ left: LABEL_W }}>
                 <div className="absolute inset-y-0 left-0 w-[38%] pr-2">
-                  {dayEvents
-                    .filter((x) => !x.allDay)
-                    .map((ev) => (
-                      <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={Math.max(px, (durationMinutes(ev.start, ev.end) / SLOT) * px)} px={px} />
-                    ))}
+                  {layoutLanes(dayEvents.filter((x) => !x.allDay).map((ev) => ({ ev, ...drawn(ev.start, durationMinutes(ev.start, ev.end)) }))).map(({ item: { ev, start, end }, lane, of }) => (
+                    <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} px={px} lane={lane} of={of} />
+                  ))}
                 </div>
-                <div className="absolute inset-y-0 right-0 w-[62%] pl-1">
-                  {timed.map((x) => (
-                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute left-1 right-0 rounded-md" style={{ top: y(x.plannedStart!), height: Math.max(px, ((x.estimateMinutes ?? 30) / SLOT) * px) }}>
+                <div className="absolute inset-y-0 right-0 w-[62%] pl-2">
+                  {layoutLanes(timed.map((x) => ({ x, ...drawn(x.plannedStart!, x.estimateMinutes ?? 30) }))).map(({ item: { x, start, end }, lane, of }) => (
+                    <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...laneStyle(lane, of) }}>
                       <Draggable id={`task:${x.id}`} className="h-full" onClick={() => openTask(x.id)}>
                         <TaskBlock task={x} />
                       </Draggable>
@@ -429,7 +437,7 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
   )
 }
 
-function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h: number; px: number }) {
+function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top: number; h: number; px: number; lane: number; of: number }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
@@ -441,14 +449,14 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
   const titleLines = Math.max(1, Math.floor((h - 2 - 8 - (showTime ? 16 : 0)) / 15.6))
   return (
     <div
-      style={{ top, height: h - 2, ...projectVars(project?.color ?? null) }}
+      style={{ top, height: h - 2, ...laneStyle(lane, of), ...projectVars(project?.color ?? null) }}
       className={cx(
-        'pointer-events-auto absolute left-0 right-0 overflow-hidden rounded-md border-l-2',
+        'pointer-events-auto absolute overflow-hidden rounded-md border-l-2',
         isBlocking(event) ? 'bg-surface-2' : 'border-dashed bg-transparent opacity-70',
         project ? 'pc-line' : 'border-ink-3',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && 'pr-8 md:pr-[72px]')}>
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && (of > 1 ? 'pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
         <div className={cx('flex gap-1 overflow-hidden text-[12.5px] leading-tight text-ink', titleLines > 1 ? 'items-start' : 'items-center')}>
           {/* on phones the Join icon already says "online": its room goes to the title */}
           {event.kind === 'online' ? (
@@ -466,13 +474,13 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
           {!isBlocking(event) && <span className="ml-1 shrink-0 text-[10px] uppercase tracking-wide text-ink-3">{t('event.freeTag')}</span>}
         </div>
         {showTime && (
-          <div className="tnum mt-0.5 text-[11px] leading-tight text-ink-3">
+          <div className="tnum mt-0.5 truncate text-[11px] leading-tight text-ink-3">
             {fmtTime(event.start, locale)}–{fmtTime(event.end, locale)}
           </div>
         )}
       </button>
       {/* vertically centred like the block's text */}
-      <JoinLink event={event} iconOnPhone className="absolute right-1 top-1/2 -translate-y-1/2" />
+      <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', of > 1 && 'md:w-6! md:px-0! [&_span]:hidden!')} />
     </div>
   )
 }
