@@ -326,7 +326,9 @@ export function startSync(): () => void {
     const top = <T extends Identified>(c: Collection, records: T[]) => overlay(records, mine.upserts.get(c), mine.deletes.get(c))
     applying = true
     try {
-      const settings = { ...useStore.getState().settings, ...s.settings, ...mine.settings, ...mine.settingsPatch } as unknown as Record<string, unknown>
+      // A setting that is missing there was removed. Only the language stays as found in this browser until the server has one.
+      const local = useStore.getState().settings
+      const settings = { ...DEFAULT_SETTINGS, locale: local.locale, ...(s.settings ?? local), ...mine.settings, ...mine.settingsPatch } as unknown as Record<string, unknown>
       for (const [k, v] of Object.entries(settings)) if (v === null) delete settings[k]
       useStore.setState({
         inbox: top('inbox', s.inbox),
@@ -713,7 +715,9 @@ export function startSync(): () => void {
     const ch: Changes = diffCollections(prev, next) ?? { upserts: {}, deletes: {} }
     ch.settingsPatch = prev.settings === next.settings ? undefined : changedSettings(prev.settings, next.settings)
     if (!Object.keys(ch.upserts).length && !Object.keys(ch.deletes).length && !ch.settingsPatch) return
-    ch.bases = basesFor(prev, ch, new Date().toISOString())
+    const now = new Date().toISOString()
+    ch.bases = basesFor(prev, ch, now)
+    if (ch.settingsPatch) ch.settingsEditedAt = Object.fromEntries(Object.keys(ch.settingsPatch).map((k) => [k, now]))
     enqueue(ch)
     if (useSync.getState().status === 'online') schedule()
   })

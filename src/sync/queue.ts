@@ -20,6 +20,8 @@ export interface Changes {
   deletes: Partial<Record<Collection, string[]>>
   /** the settings that were changed; null: removed */
   settingsPatch?: Record<string, unknown>
+  /** when each of them was changed: the later change of a setting wins, not the one that arrives later */
+  settingsEditedAt?: Record<string, string>
   /** all settings, in a queue left by an earlier version */
   settings?: Settings
   bases?: Partial<Record<Collection, Record<string, Base>>>
@@ -45,6 +47,7 @@ export interface Queue {
   bases: Map<Collection, Map<string, Base>>
   settings?: Settings
   settingsPatch?: Record<string, unknown>
+  settingsEditedAt?: Record<string, string>
 }
 
 export const newQueue = (): Queue => ({ upserts: new Map(), deletes: new Map(), bases: new Map() })
@@ -83,11 +86,14 @@ export function addToQueue(q: Queue, ch: Changes): void {
   }
   if (ch.settings) {
     q.settings = ch.settings
-    q.settingsPatch = undefined
+    q.settingsPatch = q.settingsEditedAt = undefined
   }
   if (ch.settingsPatch) {
     if (q.settings) q.settings = { ...q.settings, ...ch.settingsPatch } as Settings
-    else q.settingsPatch = { ...q.settingsPatch, ...ch.settingsPatch }
+    else {
+      q.settingsPatch = { ...q.settingsPatch, ...ch.settingsPatch }
+      if (q.settingsEditedAt || ch.settingsEditedAt) q.settingsEditedAt = { ...q.settingsEditedAt, ...ch.settingsEditedAt }
+    }
   }
 }
 
@@ -138,8 +144,16 @@ export function addBeneath(q: Queue, other: Changes): Replaced[] {
   const settings = other.settings || q.settings ? ({ ...other.settings, ...other.settingsPatch, ...q.settings, ...q.settingsPatch } as Settings) : undefined
   if (settings) {
     q.settings = settings
-    q.settingsPatch = undefined
-  } else if (other.settingsPatch) q.settingsPatch = { ...other.settingsPatch, ...q.settingsPatch }
+    q.settingsPatch = q.settingsEditedAt = undefined
+  } else if (other.settingsPatch) {
+    const mine = { patch: q.settingsPatch ?? {}, at: q.settingsEditedAt ?? {} }
+    const at = other.settingsEditedAt ?? {}
+    // the queue's own, unless the other window changed that setting later
+    const theirs = Object.keys(other.settingsPatch).filter((k) => !(k in mine.patch) || (at[k] ?? '') > (mine.at[k] ?? '9'))
+    const only = <T>(from: Record<string, T>) => Object.fromEntries(theirs.filter((k) => k in from).map((k) => [k, from[k]]))
+    q.settingsPatch = { ...mine.patch, ...only(other.settingsPatch) }
+    q.settingsEditedAt = { ...mine.at, ...only(at) }
+  }
   return lost
 }
 
@@ -155,6 +169,7 @@ export function queueToChanges(q: Queue): Changes | null {
   }
   if (q.settings) out.settings = q.settings
   if (q.settingsPatch) out.settingsPatch = q.settingsPatch
+  if (q.settingsEditedAt) out.settingsEditedAt = q.settingsEditedAt
   return out
 }
 
@@ -174,7 +189,8 @@ export function takeFrom(q: Queue, limit = Infinity): Changes | null {
   if (q.settings || q.settingsPatch) {
     part.settings = q.settings
     part.settingsPatch = q.settingsPatch
-    q.settings = q.settingsPatch = undefined
+    part.settingsEditedAt = q.settingsEditedAt
+    q.settings = q.settingsPatch = q.settingsEditedAt = undefined
   }
   for (const c of COLLECTIONS) for (const [id, r] of [...(q.upserts.get(c) ?? [])]) move(c, id, r)
   for (const c of [...COLLECTIONS].reverse()) for (const id of [...(q.deletes.get(c) ?? [])]) move(c, id, null)
@@ -224,6 +240,7 @@ function readChanges(saved: Partial<Changes>): Changes {
   }
   if (isObject(saved.settings)) out.settings = saved.settings
   if (isObject(saved.settingsPatch)) out.settingsPatch = saved.settingsPatch
+  if (out.settingsPatch && isObject(saved.settingsEditedAt)) out.settingsEditedAt = Object.fromEntries(Object.entries(saved.settingsEditedAt).filter(([, at]) => !Number.isNaN(Date.parse(at))))
   // Bases are an optimisation for the merge: a malformed one is dropped and that record simply overwrites.
   for (const c of COLLECTIONS) {
     const byId = saved.bases?.[c]
@@ -247,6 +264,7 @@ function migrateChanges(ch: Changes, version: number): Changes {
   const out: Changes = { upserts: lists(ch.upserts), deletes: ch.deletes }
   if (ch.settings) out.settings = settings(ch.settings as unknown as Record<string, unknown>) as unknown as Settings
   if (ch.settingsPatch) out.settingsPatch = settings(ch.settingsPatch)
+  if (ch.settingsEditedAt) out.settingsEditedAt = ch.settingsEditedAt
   for (const c of COLLECTIONS) {
     const bases = ch.bases?.[c]
     if (!bases) continue

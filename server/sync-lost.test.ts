@@ -238,6 +238,55 @@ describe('the storage of the browser is full', () => {
   })
 })
 
+describe('settings', () => {
+  it('one that was removed is gone on the other devices as well', async () => {
+    const { server, tab } = await synced()
+    tab.store.updateSettings({ autoClarify: true, hidePrivate: true })
+    await tab.until((t) => t.state.pending === 0)
+    const phone = await new Browser(server).open()
+    await phone.until((t) => t.store.settings.autoClarify === true)
+    tab.store.updateSettings({ autoClarify: undefined })
+    await tab.until((t) => t.state.pending === 0 && !('autoClarify' in server.repo.loadState().settings!))
+    phone.focus()
+    await phone.until((t) => !t.store.settings.autoClarify)
+    expect(phone.store.settings).toMatchObject({ hidePrivate: true, workdayStart: '08:00' })
+    await tab.run(() => tab.sync.importSnapshot({ ...tab.store.exportData(), settings: { locale: 'de' } }))
+    expect(tab.store.settings.hidePrivate).toBeUndefined()
+    tab.close()
+    phone.close()
+  })
+
+  it('the language found in the browser stays while the server has none', async () => {
+    const { server, tab } = await synced()
+    tab.store.updateSettings({ locale: 'de' })
+    await tab.until((t) => t.state.pending === 0)
+    server.db.exec(`UPDATE settings SET value = '{"hidePrivate":true}'`)
+    server.repo.addInboxItem('x')
+    tab.focus()
+    await tab.until((t) => t.store.settings.hidePrivate === true)
+    expect(tab.store.settings.locale).toBe('de')
+    tab.close()
+  })
+
+  it('the later change of the same one wins, not the one that arrives later', async () => {
+    const { server, browser, tab, settled } = await synced()
+    const phone = await new Browser(server).open()
+    await phone.status('online')
+    phone.browser.online = false
+    phone.store.updateSettings({ dayCapacityHours: 6, workdayStart: '07:00' })
+    await phone.status('offline')
+    await new Promise((r) => setTimeout(r, 5))
+    tab.store.updateSettings({ dayCapacityHours: 4 })
+    await settled(tab)
+    phone.browser.online = true
+    await phone.until((t) => t.state.status === 'online' && t.store.settings.dayCapacityHours === 4)
+    expect(server.repo.loadState().settings).toMatchObject({ dayCapacityHours: 4, workdayStart: '07:00' })
+    expect(browser.storage.size).toBeGreaterThan(0)
+    tab.close()
+    phone.close()
+  })
+})
+
 describe('long lists', () => {
   it('up to 500 decisions are kept, beyond that their number is', async () => {
     const { server, tab } = await synced()
