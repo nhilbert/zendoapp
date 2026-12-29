@@ -16,6 +16,10 @@ export interface M365Status {
   /** Hosted server: sign-in waits for this code to be entered at verificationUri. */
   pending?: { userCode: string; verificationUri: string; expiresAt: string } | null
   loginError?: string | null
+  /** Microsoft asks for a new sign-in; the account stays connected until then. */
+  needsSignIn?: boolean
+  /** The last sync failed with this code (server/calendar.ts); null once one worked again. */
+  lastError?: { error: string; at: string } | null
 }
 
 export const getStatus = () => api<M365Status>('/api/calendar/status')
@@ -27,8 +31,9 @@ export async function waitForSignIn(): Promise<M365Status> {
   for (;;) {
     await new Promise((resolve) => window.setTimeout(resolve, 3000))
     const status = await getStatus()
-    if (status.connected) return status
-    if (!status.pending) throw new Error(status.loginError ?? 'sign_in_failed')
+    if (status.pending) continue
+    if (status.connected && !status.needsSignIn) return status
+    throw new Error(status.loginError ?? 'sign_in_failed')
   }
 }
 

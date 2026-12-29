@@ -11,6 +11,11 @@ import type { CompleteOptions } from './ai.ts'
 
 const H = { 'x-zendo': '1', host: '127.0.0.1:5174', 'content-type': 'application/json' }
 
+interface WeekAnswer {
+  blocks: { date: string; projectId: string | null; size: number }[]
+  dropped: number
+}
+
 describe('AI on the server', () => {
   it('resolves provider and model from the environment', () => {
     expect(resolveAi({})).toBeNull()
@@ -82,11 +87,11 @@ describe('AI week proposal', () => {
   it('plans from the browser date on, leaves private projects out and sends no task titles', async () => {
     const repo = setup()
     let seen: { user: string; options?: CompleteOptions } = { user: '' }
-    const fake = { provider: 'anthropic' as const, model: 'test', complete: async (_s: string, user: string, options: CompleteOptions) => ((seen = { user, options }), answer) }
+    const fake = { provider: 'anthropic' as const, model: 'test', clarifyModel: 'test', complete: async (_s: string, user: string, options: CompleteOptions) => ((seen = { user, options }), answer) }
     const app = createApp({ repo, ai: aiRoutes(repo, fake) })
     const res = await app.request('/api/ai/week', { method: 'POST', headers: H, body: JSON.stringify({ start: '2026-10-19', days: 7, today: '2026-10-21', now: '09:30', locale: 'de' }) })
     expect(res.status).toBe(200)
-    const body = await res.json()
+    const body = (await res.json()) as WeekAnswer
     expect(body.blocks).toEqual([{ date: '2026-10-21', projectId: 'a', size: 0.5, note: 'Board deck', reason: 'Due next week' }])
     expect(body.dropped).toBe(2)
     expect(seen.options).toEqual({ schema: WEEK_SCHEMA, effort: 'medium' })
@@ -101,10 +106,10 @@ describe('AI week proposal', () => {
   it('includes private projects when they are shown, and validates the request', async () => {
     const repo = setup()
     let seenUser = ''
-    const fake = { provider: 'anthropic' as const, model: 'test', complete: async (_s: string, user: string) => ((seenUser = user), answer) }
+    const fake = { provider: 'anthropic' as const, model: 'test', clarifyModel: 'test', complete: async (_s: string, user: string) => ((seenUser = user), answer) }
     const app = createApp({ repo, ai: aiRoutes(repo, fake) })
     const res = await app.request('/api/ai/week', { method: 'POST', headers: H, body: JSON.stringify({ start: '2026-10-19', days: 7, today: '2026-10-19', includePrivate: true }) })
-    expect((await res.json()).blocks.map((b: { projectId: string }) => b.projectId)).toEqual(['a', 'a', 'h'])
+    expect(((await res.json()) as WeekAnswer).blocks.map((b) => b.projectId)).toEqual(['a', 'a', 'h'])
     expect(seenUser).toContain('Hidden hobby')
     expect((await app.request('/api/ai/week', { method: 'POST', headers: H, body: '{}' })).status).toBe(400)
     const off = createApp({ repo, ai: aiRoutes(repo, null) })
@@ -139,7 +144,7 @@ describe('AI week proposal review regressions', () => {
     return repo
   }
   const week = (repo: Repo, complete: (s: string, u: string, o: CompleteOptions) => Promise<string>, body: Record<string, unknown>) =>
-    createApp({ repo, ai: aiRoutes(repo, { provider: 'anthropic', model: 'test', complete }) }).request('/api/ai/week', { method: 'POST', headers: H, body: JSON.stringify(body) })
+    createApp({ repo, ai: aiRoutes(repo, { provider: 'anthropic', model: 'test', clarifyModel: 'test', complete }) }).request('/api/ai/week', { method: 'POST', headers: H, body: JSON.stringify(body) })
   const blocks = (...b: { date: string; projectId: string | null; size: number }[]) => JSON.stringify({ summary: 's', blocks: b.map((x) => ({ note: null, reason: null, ...x })) })
 
   it('#2 reports AI failures with their code and never as 502/504 (the browser reads those as "server down")', async () => {
@@ -159,9 +164,9 @@ describe('AI week proposal review regressions', () => {
 
   it('#3 fits today into the time left after now', async () => {
     const answer = blocks({ date: '2026-10-20', projectId: 'a', size: 1 }, { date: '2026-10-20', projectId: null, size: 0.25 })
-    const morning = await (await week(setup(), async () => answer, { start: '2026-10-19', today: '2026-10-20', now: '08:00' })).json()
+    const morning = (await (await week(setup(), async () => answer, { start: '2026-10-19', today: '2026-10-20', now: '08:00' })).json()) as WeekAnswer
     expect(morning.blocks).toHaveLength(2)
-    const late = await (await week(setup(), async () => answer, { start: '2026-10-19', today: '2026-10-20', now: '16:30' })).json()
+    const late = (await (await week(setup(), async () => answer, { start: '2026-10-19', today: '2026-10-20', now: '16:30' })).json()) as WeekAnswer
     expect(late.blocks).toEqual([])
     expect(late.dropped).toBe(2)
   })
@@ -170,7 +175,7 @@ describe('AI week proposal review regressions', () => {
     // Wed: a half-day block of an archived project; a full-day block (8 h of 10 h) still fits.
     const repo = setup({ blocks: [{ id: 'ob', date: '2026-10-21', projectId: 'old', size: 0.5 }] })
     let seen = ''
-    const res = await (await week(repo, async (_s, u) => ((seen = u), blocks({ date: '2026-10-21', projectId: 'a', size: 1 })), { start: '2026-10-19', today: '2026-10-20' })).json()
+    const res = (await (await week(repo, async (_s, u) => ((seen = u), blocks({ date: '2026-10-21', projectId: 'a', size: 1 })), { start: '2026-10-19', today: '2026-10-20' })).json()) as WeekAnswer
     expect(res.blocks).toHaveLength(1)
     expect(seen).toContain('- 2026-10-21 Wed: 10 h free; no meetings; no blocks yet')
   })

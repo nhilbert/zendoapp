@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { compareProjects } from '@/domain/selectors'
 import type { Availability, CalendarEvent, EventKind } from '@/domain/types'
 import { AVAILABILITIES, EVENT_KINDS } from '@/domain/types'
-import { isHHMM, isISODate, todayISO } from '@/domain/dates'
+import { fmtDate, fmtTime, isHHMM, isISODate, todayISO } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
+import { usePrivacy, useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { safeJoinUrl } from '@/domain/meeting'
-import { Button, Checkbox, Field, Input, Modal, Segmented, Select } from './ui'
+import { useLocale } from './TaskBits'
+import { Button, Checkbox, Field, Input, Modal, Segmented, Select, Textarea, cx } from './ui'
 import { JoinLink } from './JoinLink'
 
 type Draft = Omit<CalendarEvent, 'id' | 'source'>
@@ -24,6 +25,7 @@ export function isValidEventTimes(d: { date: string; start: string; end: string;
 
 export default function EventDialog() {
   const { t } = useTranslation()
+  const locale = useLocale()
   const ui = useUi((s) => s.event)
   const close = useUi((s) => s.closeEvent)
   const existing = useStore((s) => (ui?.id ? s.events.find((e) => e.id === ui.id) : undefined))
@@ -33,6 +35,10 @@ export default function EventDialog() {
   const deleteEvent = useStore((s) => s.deleteEvent)
   const linkSeries = useStore((s) => s.linkSeries)
   const [draft, setDraft] = useState<Draft>(EMPTY)
+  const options = useProjectOptions(draft.projectId)
+  const { projectName } = usePrivacy()
+  /** as it was when the dialog opened: closing without saving asks only when something changed */
+  const [opened, setOpened] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<SeriesScope>('series')
   const seriesProject = existing?.seriesId ? projects.find((p) => p.meetingSeries?.includes(existing.seriesId!)) : undefined
@@ -41,13 +47,17 @@ export default function EventDialog() {
   // record meanwhile, which would throw away what is being typed.
   useEffect(() => {
     if (!ui) return
+    const start = (d: Draft) => {
+      setDraft(d)
+      setOpened(JSON.stringify(d))
+    }
     setError(null)
     if (existing) {
-      setDraft({ ...existing })
+      start({ ...existing })
       // A meeting that follows its series changes the series by default; an exception changes only itself.
       setScope((existing.projectId ?? null) === (seriesProject?.id ?? null) ? 'series' : 'one')
     } else {
-      setDraft({ ...EMPTY, date: todayISO(), ...ui.draft })
+      start({ ...EMPTY, date: todayISO(), ...ui.draft })
     }
   }, [ui, existing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -55,7 +65,20 @@ export default function EventDialog() {
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
   const askScope = !!existing?.seriesId && (draft.projectId ?? null) !== (existing.projectId ?? null)
 
+  // Title, time and place of an imported meeting belong to its calendar: the next sync would undo a change.
+  const imported = !!existing && existing.source !== 'manual'
+
   const save = () => {
+    const notes = draft.notes?.trim() || undefined
+    if (imported) {
+      const { kind, projectId, availability } = draft
+      const own = existing.ownAvailability || (availability ?? 'busy') !== (existing.availability ?? 'busy')
+      // only what is set here, so a change the calendar brought meanwhile stays
+      updateEvent(existing.id, { kind, projectId, private: draft.private, notes, ...(own ? { availability, ownAvailability: true } : {}) })
+      if (askScope && scope === 'series') linkSeries(existing.seriesId!, projectId ?? null)
+      close()
+      return
+    }
     if (!draft.title.trim()) return
     if (!isValidEventTimes(draft)) {
       setError(t('event.invalidTimes'))
@@ -66,7 +89,7 @@ export default function EventDialog() {
       setError(t('event.invalidLink'))
       return
     }
-    const clean = { ...(draft.allDay ? { ...draft, start: '00:00', end: '23:59' } : draft), joinUrl }
+    const clean = { ...(draft.allDay ? { ...draft, start: '00:00', end: '23:59' } : draft), joinUrl, notes }
     if (existing) {
       updateEvent(existing.id, clean)
       if (askScope && scope === 'series') linkSeries(existing.seriesId!, clean.projectId ?? null)
@@ -75,7 +98,7 @@ export default function EventDialog() {
   }
 
   return (
-    <Modal open onClose={close}>
+    <Modal open onClose={close} unsaved={JSON.stringify(draft) !== opened} label={existing ? existing.title || t('common.noTitle') : t('event.new')}>
       <form
         onSubmit={(e) => {
           e.preventDefault()
@@ -84,27 +107,42 @@ export default function EventDialog() {
         className="flex flex-col gap-4"
       >
         <div className="flex items-center justify-between gap-3">
-          <h2 className="min-w-0 truncate text-[16px] font-medium">{existing ? existing.title : t('event.new')}</h2>
+          <h2 className={cx('min-w-0 text-[16px] font-medium', !imported && 'truncate')}>{existing ? existing.title : t('event.new')}</h2>
           {existing && <JoinLink event={existing} />}
         </div>
-        <Field label={t('event.title')}>
-          <Input autoFocus value={draft.title} onChange={(e) => set({ title: e.target.value })} />
-        </Field>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <Field label={t('event.date')}>
-            <Input type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} />
-          </Field>
-          <Field label={t('event.start')}>
-            <Input type="time" step={900} value={draft.start} disabled={draft.allDay} onChange={(e) => set({ start: e.target.value })} />
-          </Field>
-          <Field label={t('event.end')}>
-            <Input type="time" step={900} value={draft.end} disabled={draft.allDay} onChange={(e) => set({ end: e.target.value })} />
-          </Field>
-        </div>
+        {imported && (
+          <div className="-mt-2 text-[13px] text-ink-2">
+            <p className="tnum">
+              {fmtDate(existing.date, locale, { weekday: 'long', day: 'numeric', month: 'long' })} · {existing.allDay ? t('event.allDay') : `${fmtTime(existing.start, locale)}–${fmtTime(existing.end, locale)}`}
+            </p>
+            {existing.location && <p className="break-words">{existing.location}</p>}
+            <p className="mt-1 text-[12px] text-ink-3">{existing.source === 'm365' ? t('event.fromOutlook') : t('event.fromIcs')}</p>
+          </div>
+        )}
+        {!imported && (
+          <>
+            <Field label={t('event.title')}>
+              <Input autoFocus value={draft.title} onChange={(e) => set({ title: e.target.value })} />
+            </Field>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <Field label={t('event.date')}>
+                <Input type="date" value={draft.date} onChange={(e) => set({ date: e.target.value })} />
+              </Field>
+              <Field label={t('event.start')}>
+                <Input type="time" step={900} value={draft.start} disabled={draft.allDay} onChange={(e) => set({ start: e.target.value })} />
+              </Field>
+              <Field label={t('event.end')}>
+                <Input type="time" step={900} value={draft.end} disabled={draft.allDay} onChange={(e) => set({ end: e.target.value })} />
+              </Field>
+            </div>
+          </>
+        )}
         <div className="flex items-center gap-6">
-          <label className="flex items-center gap-2 text-[13px] text-ink-2">
-            <Checkbox checked={!!draft.allDay} onChange={(v) => set({ allDay: v })} /> {t('event.allDay')}
-          </label>
+          {!imported && (
+            <label className="flex items-center gap-2 text-[13px] text-ink-2">
+              <Checkbox checked={!!draft.allDay} onChange={(v) => set({ allDay: v })} /> {t('event.allDay')}
+            </label>
+          )}
           <label className="flex items-center gap-2 text-[13px] text-ink-2">
             <Checkbox checked={!!draft.private} onChange={(v) => set({ private: v })} /> {t('privacy.private')}
           </label>
@@ -119,17 +157,14 @@ export default function EventDialog() {
               ))}
             </Select>
           </Field>
-          <Field label={t('event.project')} hint={existing?.seriesId ? (seriesProject ? t('event.seriesOf', { name: seriesProject.name }) : t('event.recurring')) : undefined}>
+          <Field label={t('event.project')} hint={existing?.seriesId ? (seriesProject ? t('event.seriesOf', { name: projectName(seriesProject.id) }) : t('event.recurring')) : undefined}>
             <Select value={draft.projectId ?? ''} onChange={(e) => set({ projectId: e.target.value || null })}>
               <option value="">{t('common.none')}</option>
-              {projects
-                .filter((p) => p.status === 'active' || p.status === 'planned' || p.id === draft.projectId)
-                .sort(compareProjects)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
             </Select>
           </Field>
         </div>
@@ -148,9 +183,11 @@ export default function EventDialog() {
           </div>
         )}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label={t('event.location')} hint={t('common.optional')}>
-            <Input value={draft.location ?? ''} onChange={(e) => set({ location: e.target.value })} />
-          </Field>
+          {!imported && (
+            <Field label={t('event.location')} hint={t('common.optional')}>
+              <Input value={draft.location ?? ''} onChange={(e) => set({ location: e.target.value })} />
+            </Field>
+          )}
           <Field label={t('event.availability')}>
             <Select value={draft.availability ?? 'busy'} onChange={(e) => set({ availability: e.target.value as Availability })}>
               {AVAILABILITIES.map((a) => (
@@ -161,12 +198,18 @@ export default function EventDialog() {
             </Select>
           </Field>
         </div>
-        <Field label={t('event.meetingLink')} hint={t('event.meetingLinkHint')}>
-          <Input type="url" inputMode="url" placeholder="https://" value={draft.joinUrl ?? ''} onChange={(e) => set({ joinUrl: e.target.value })} />
+        {!imported && (
+          <Field label={t('event.meetingLink')} hint={t('event.meetingLinkHint')}>
+            <Input type="url" inputMode="url" placeholder="https://" value={draft.joinUrl ?? ''} onChange={(e) => set({ joinUrl: e.target.value })} />
+          </Field>
+        )}
+        <Field label={t('event.notes')} hint={t('common.optional')}>
+          <Textarea value={draft.notes ?? ''} onChange={(e) => set({ notes: e.target.value })} className="min-h-[60px]" />
         </Field>
         {error && <p className="text-[12px] text-rose">{error}</p>}
         <div className="mt-2 flex items-center justify-between">
-          {existing ? (
+          {/* a calendar synced from Outlook would bring it back; a file is only read when it is imported */}
+          {existing && existing.source !== 'm365' ? (
             <Button
               variant="danger"
               size="sm"

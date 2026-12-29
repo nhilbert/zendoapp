@@ -42,6 +42,7 @@ Prerequisites: Zendo is hosted behind Caddy and oauth2-proxy as in [architecture
    ```bash
    ZENDO_MCP_OAUTH=1
    ZENDO_OAUTH_USERS=you@example.com   # the address you sign in with at the proxy
+   ZENDO_PROXY_SECRET=…                # the same value as in Caddy, see Hosting
    TZ=Europe/Berlin                    # "today" for the plan tools
    ```
 
@@ -55,7 +56,9 @@ Claude Code works against the same URL: `claude mcp add --transport http zendo h
 
 ### Local process (stdio)
 
-`npm run mcp` speaks MCP on stdin/stdout and opens `data/zendo.db` (or `$ZENDO_DATA_DIR/zendo.db`) directly. It can run next to the Zendo server; SQLite (WAL, busy timeout) serialises the writes.
+`npm run mcp` speaks MCP on stdin/stdout and opens `data/zendo.db` (or `$ZENDO_DATA_DIR/zendo.db`) directly. It can run next to the Zendo server; SQLite (WAL, busy timeout) serialises the writes. When Zendo is updated while the process keeps running, the process refuses to write and asks to be restarted. Close it before restoring a backup.
+
+It can be started from any folder: `.env` and `data/` are looked up next to the program, so the settings in `.env` (e.g. `ZENDO_MCP_HIDE_PRIVATE`, `TZ`) apply here as well. Variables set by the agent's configuration win; a relative `ZENDO_DATA_DIR` counts from the folder the process was started in, so give an absolute path. It never creates a database: without one it stops and names the path it looked at (start Zendo once first). On start it writes the database path and whether private items are hidden or visible to stderr, which ends up in the agent's MCP log.
 
 Claude Code:
 
@@ -71,11 +74,13 @@ Claude Desktop (`claude_desktop_config.json`):
     "zendo": {
       "command": "node",
       "args": ["--no-warnings", "/path/to/zendoapp/server/mcp-stdio.ts"],
-      "env": { "ZENDO_DATA_DIR": "/path/to/zendoapp/data" }
+      "env": { "ZENDO_MCP_HIDE_PRIVATE": "1" }
     }
   }
 }
 ```
+
+`ZENDO_MCP_HIDE_PRIVATE` is optional here and in `.env`; leave it out if the agent may see private items.
 
 ### Local OAuth (Claude Code)
 
@@ -105,9 +110,11 @@ The consent page must stay behind the login. Discovery, registration, token exch
 
 oauth2-proxy must return the e-mail of the signed-in user: start it with `--set-xauthrequest=true` (config file: `set_xauthrequest = true`).
 
-**Optional proxy-secret hardening (recommended when hosted):** Generate a 32-byte secret (`openssl rand -hex 32`) and configure the **same** `ZENDO_PROXY_SECRET` in Zendo and Caddy. The Caddy upstream must **overwrite** `X-Zendo-Proxy-Secret`, not accept a value supplied by an external client. With the secret set in Zendo, API calls and the human OAuth/TRMNL approval pages reject any request that does not carry it (403). MCP token requests and metadata remain governed by their own OAuth checks. This is defense in depth; do not publish Zendo's container port.
+**Proxy secret (required when hosted):** Generate a 32-byte secret (`openssl rand -hex 32`) and configure the **same** `ZENDO_PROXY_SECRET` in Zendo and Caddy. The Caddy upstream must **overwrite** `X-Zendo-Proxy-Secret`, not accept a value supplied by an external client. API calls and the human OAuth/TRMNL approval pages reject any request that does not carry it (403). MCP token requests and metadata remain governed by their own OAuth checks. It comes on top of the closed port; do not publish Zendo's container port.
 
-**Safe rollout:** (1) Keep the application unchanged; configure the secret in Caddy and the two upstream `header_up` directives, then validate/reload Caddy. (2) Confirm normal login and MCP flows. (3) Set `ZENDO_PROXY_SECRET` on Zendo and restart only Zendo. (4) Recheck UI/API, OAuth approval, and optional TRMNL installation. If you must roll back, remove the value from Zendo first; leave Caddy's header until the application no longer requires it. Calls that bypass Caddy, including direct container-to-container API calls, will be rejected once enabled.
+**Zendo starts only with a complete setup.** When `ZENDO_PUBLIC_URL` is set or `ZENDO_HOST` is not a loopback address (the Dockerfile sets `0.0.0.0`), the server refuses to start unless `ZENDO_PUBLIC_URL`, `ZENDO_OAUTH_USERS` and `ZENDO_PROXY_SECRET` are all set, and unless `ZENDO_PROXY_SECRET`, `ZENDO_MCP_TOKEN` and `ZENDO_CAPTURE_TOKEN` (where used) have at least 32 characters. The log lists exactly what is missing. **Before updating** a running installation, check these values; a container that refuses to start leaves the data untouched. `ZENDO_ALLOW_INSECURE=1` starts it anyway, with a warning, for a closed test network only (e.g. trying the image with `docker run -p 127.0.0.1:5174:5174 -e ZENDO_ALLOW_INSECURE=1 …`).
+
+**Safe rollout:** (1) Keep the application unchanged; configure the secret in Caddy and the two upstream `header_up` directives, then validate/reload Caddy. (2) Confirm normal login and MCP flows. (3) Set `ZENDO_PROXY_SECRET` on Zendo and restart only Zendo. (4) Recheck UI/API, OAuth approval, and optional TRMNL installation. To change the secret later, set the new value in Caddy and Zendo and reload/restart both right after each other; in between, API calls get 403 and browsers keep their changes until it works again. Calls that bypass Caddy, including direct container-to-container API calls, are rejected.
 
 Caddyfile of the Zendo host (adapt names and ports; keep your existing sign-in redirect handling in the second block):
 
@@ -116,6 +123,11 @@ zendo.example.com {
 	# never trust this header from outside: only the proxy's answer may set it
 	request_header -X-Auth-Request-Email
 	request_header -X-Zendo-Proxy-Secret
+
+	# Zendo limits request bodies itself; this stops large ones before they reach it
+	request_body {
+		max_size 25MB
+	}
 
 	@agent path /mcp /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server /oauth/register /oauth/token /oauth/revoke
 	handle @agent {
@@ -142,7 +154,7 @@ Checklist after deploying:
 - `curl https://zendo.example.com/.well-known/oauth-authorization-server` → JSON, no redirect to Microsoft.
 - `curl -i -H 'X-Auth-Request-Email: you@example.com' 'https://zendo.example.com/oauth/authorize?client_id=x'` → the proxy's answer (redirect to the Microsoft sign-in or `401`), **not** Zendo's "Unknown client" page. If you get a Zendo page, the consent route is outside the login and the header can be forged – fix the Caddyfile before enabling OAuth.
 - The Zendo container publishes no port: it must be reachable only through Caddy (`docker ps` shows no `0.0.0.0:5174->`).
-- With `ZENDO_PROXY_SECRET` enabled, direct requests to the container's `/api/state` or `/oauth/authorize` with a forged `X-Auth-Request-Email` but **without** `X-Zendo-Proxy-Secret` must get 403. Do not put the secret into curl commands, browser code, logs, or the repository.
+- Direct requests to the container's `/api/state` or `/oauth/authorize` with a forged `X-Auth-Request-Email` but **without** `X-Zendo-Proxy-Secret` must get 403. Do not put the secret into curl commands, browser code, logs, or the repository.
 - If Entra conditional access or a firewall restricts by IP: Claude's requests come from `160.79.104.0/21`.
 
 ## Configuration
@@ -152,11 +164,13 @@ Checklist after deploying:
 | `ZENDO_MCP_OAUTH` | off | `1` enables OAuth and `/mcp`. Hosted it requires `ZENDO_OAUTH_USERS`, otherwise it stays off (logged). |
 | `ZENDO_OAUTH_USERS` | – | Comma-separated e-mail addresses that may approve connections (case-insensitive). Empty = local mode. |
 | `ZENDO_OAUTH_USER_HEADER` | `x-auth-request-email` | Header carrying the signed-in e-mail from the login proxy. |
-| `ZENDO_PROXY_SECRET` | – | Optional shared Caddy-to-Zendo secret. When set, `/api/*` and the human OAuth/TRMNL approval routes require the trusted upstream header; for safe rollout configure Caddy first. |
+| `ZENDO_PROXY_SECRET` | – | Shared Caddy-to-Zendo secret, at least 32 characters; required when hosted. `/api/*` and the human OAuth/TRMNL approval routes accept only requests carrying it; configure Caddy first. |
+| `ZENDO_ALLOW_INSECURE` | off | `1`: start although the server is reachable from outside and the setup is incomplete. Closed test networks only. |
 | `ZENDO_OAUTH_REDIRECTS` | – | Extra redirect URIs clients may register, comma-separated. Claude's callbacks and loopback are always allowed. |
-| `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. |
-| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments show as "private". Applies to all connections. |
+| `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. Hosted at least 32 characters. |
+| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it (the time blocked for them still counts in the plan, marked `includesPrivateBlocks`); private appointments (flagged, or of a private project) show as "private" with their time only. Applies to all connections, over HTTP and stdio. |
 | `ZENDO_PUBLIC_URL` | – | Public origin; becomes the OAuth issuer and the resource `…/mcp`. Must be exactly the URL entered in Claude. |
+| `ZENDO_ENV_FILE` | `.env` next to the program | Another file to read the variables from; set to nothing: none (used by the tests). |
 | `TZ` | system (UTC in the container) | Local date used for "today". Set `Europe/Berlin`. |
 
 Token lifetimes: access token 1 hour, refresh token 30 days (renewed with every refresh, so an agent in regular use stays connected). Authorization codes live 60 seconds, the consent page 10 minutes.
@@ -178,7 +192,7 @@ Conventions:
 | `inbox_list` | read | – | Unprocessed items, oldest first. |
 | `inbox_add` | write | `items[]` | Captures one item per text. Meant for meeting notes and e-mails: one self-contained sentence per actionable point. |
 | `inbox_update` | destructive | `id`, `text` | Rewrites an item. |
-| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The item text is the default title/name. |
+| `inbox_clarify` | destructive | `id`, `into` = `task` \| `project` \| `delete`, `task{…}`, `project{…}` | Turns an item into a task (fields as `task_create`) or a project (fields as `project_create`), or drops it. The first line of the item is the default title/name; the rest, and any wording a new title drops, goes into the description/notes. |
 
 ### Tasks
 
@@ -188,10 +202,10 @@ Conventions:
 | `task_get` | read | `id` | One task with full description and notes. |
 | `task_create` | write | `title`, `project`, `status`, `priority`, `estimateMinutes`, `dueDate`, `plannedDate`, `plannedStart`, `waitingFor`, `recurrence`, `description`, `private` | Creates a task. `status: next` makes it the project's next action; `status: done` logs it as completed. |
 | `task_create_many` | write | `tasks[]` (same fields) | Several tasks in one change, e.g. agreed action items. |
-| `task_update` | destructive | `id` + any field above, `title` | Changes a task. `status: done` completes it (recurring tasks spawn the next occurrence); reopening restores the previous status. |
+| `task_update` | destructive | `id` + any field above, `title`, `repeatFromHere` | Changes a task. `status: done` completes it (recurring tasks spawn the next occurrence); reopening restores the previous status. |
 | `task_complete` | write | `id`, `done` (default true) | Completes or reopens. Says when the project is left without a next action. |
 | `task_add_note` | write | `id`, `text` | Appends a dated note. |
-| `task_schedule` | write | `ids[]`, `date` (null = off the plan), `start` | Plans tasks for a day; a start time only when scheduling one task. |
+| `task_schedule` | write | `ids[]`, `date` (null = off the plan), `start`, `repeatFromHere` | Plans tasks for a day; a start time only when scheduling one task. |
 | `task_delete` | destructive | `id` | Deletes for good. Agents are told to prefer completing or `someday`. |
 
 ### Projects
@@ -207,8 +221,8 @@ Conventions:
 
 | Tool | Kind | Parameters | What it does |
 |---|---|---|---|
-| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, meeting, block and free minutes, overplanned), the day's review notes. |
-| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, free minutes, overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
+| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, block and `unplannedMinutes` for the whole day, overplanned, `includesPrivateBlocks` when blocks of hidden private projects are part of it; `meetingMinutes`, `plannedTaskMinutes`, `freeMinutes` and, when it is too much, `overMinutes` as on the Today page: for today counted from now, marked `fromNow`), the day's review notes. |
+| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, `unplannedMinutes` (not taken by meetings or blocks), overplanned/full day, `includesPrivateBlocks`; deadlines in the range; active projects without a next action; work-week settings. |
 | `plan_add_block` | write | `date`, `project` (null = chores/admin), `size` (0.25 \| 0.5 \| 0.75 \| 1 day, default 0.5), `note` | Reserves part of a day for an active project. |
 | `plan_update_block` | destructive | `id`, `date`, `project`, `size`, `note` | Moves, resizes or reassigns a block. |
 | `plan_remove_block` | destructive | `id` | Removes a block. |
@@ -226,11 +240,12 @@ Calendar events are read-only: they come from Outlook and appear in `plan_day`, 
 
 The tools share their rules with the app (`src/domain/taskRules.ts`, `src/domain/selectors.ts`):
 
-- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent.
-- Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again.
+- At most one `next` task per project; setting another demotes the previous one to `todo` – also a private one hidden from the agent. Moving a task into a project that has a `next` task makes the moved one `todo`, unless the call sets `status`.
+- Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again unless it was edited; completing again then adds none while it is open. One without any date gets its next occurrence as `plannedDate`.
+- Changing `dueDate` or `plannedDate` of a recurring task (`task_update`, `task_schedule`) moves only this occurrence: the next one follows the regular rhythm and never falls into the same period again. `repeatFromHere: true` makes the new date the rhythm from now on.
 - No new tasks in, and no moving tasks into, archived projects.
 - Blocks only for `active` projects; sizes ¼, ½, ¾ or 1 day.
-- Project names are unique among current projects (archived ones may repeat a name).
+- Project names are unique among current projects (archived ones may repeat a name). With `ZENDO_MCP_HIDE_PRIVATE=1` hidden projects count too; the answer then only says that the name cannot be used.
 - Capacity and "overplanned" are computed exactly as in Week and Today.
 
 The server also sends the agent short instructions on connect: capture uncertain items into the inbox rather than creating tasks, read the plan before changing it, prefer small reversible changes and report them.
@@ -242,7 +257,7 @@ The server also sends the agent short instructions on connect: capture uncertain
 | Asset / path | Protection |
 |---|---|
 | Web UI and `/api/*` | Login proxy (Microsoft Entra ID, MFA) plus the `x-zendo` header check |
-| Approving an agent (`/oauth/authorize`) | Login proxy **and** `ZENDO_OAUTH_USERS`, plus `ZENDO_PROXY_SECRET` when configured; locally: loopback socket and Host |
+| Approving an agent (`/oauth/authorize`) | Login proxy **and** `ZENDO_OAUTH_USERS`, plus `ZENDO_PROXY_SECRET`; locally: loopback socket and Host |
 | Calling tools (`/mcp`) | Bearer access token issued after your approval (or the static token) |
 | Obtaining tokens (`/oauth/token`) | Registered client + single-use 60-second code + S256 PKCE verifier, or a valid refresh token |
 | Stored credentials | Only SHA-256 hashes of tokens in `oauth_tokens`; no client secrets exist |
@@ -259,7 +274,8 @@ Not in cryptographic strength – both are 256-bit random values. The gain is in
 
 What OAuth adds in exposure:
 
-- Four endpoints reachable without login (metadata, register, token, revoke). They hand out nothing without your approval. Registration is open by design (Claude registers itself); idle registrations expire after 15 minutes and are capped, so a flood cannot block new connections.
+- Four endpoints reachable without login (metadata, register, token, revoke). They hand out nothing without your approval. Registration is open by design: Claude registers itself before it opens the consent page, so it cannot wait for your approval. It is bounded instead: 20 registrations per client address (for IPv6 per /64 network) in ten minutes, at most 10 redirect addresses of 2 KB each, at most 100 registrations without a connection, each kept for 15 minutes. A client whose consent page is open or whose code is being exchanged is never dropped. A registration alone gives access to nothing.
+- Request bodies are limited in Zendo (16 KB for `/oauth/*` and `/trmnl/*`, 1 MB for `/mcp`, 64 KB for `/api/inbox`, 25 MB for `/api/state` and `/api/changes`; beyond that `413`), and should be in Caddy too, see [Hosting](#hosting-behind-caddy-and-oauth2-proxy).
 - **Consent phishing.** A hosted connection can only be approved once within ten minutes after you press **Connect an agent** in Zendo Settings; approval consumes the grant. A link from another person outside that window is refused. Check the destination host and approve only connections you initiated.
 - **Proxy configuration becomes part of the security.** If `/oauth/authorize` is reachable without the login, or the container port is reachable without Caddy, the e-mail header can be forged. The [checklist](#hosting-behind-caddy-and-oauth2-proxy) tests exactly this.
 
@@ -287,11 +303,15 @@ What neither protects against:
 | Consent page says "Start the connection in Zendo first" | The single-use approval window expired or was not opened | In Settings → AI agents press **Connect an agent** and restart the OAuth sign-in from Claude |
 | Consent page says "Your account may not approve connections" | E-mail not in `ZENDO_OAUTH_USERS`, or the proxy does not pass it | Check the address; `--set-xauthrequest=true`; `copy_headers X-Auth-Request-Email` |
 | Consent page says "only … on the computer running Zendo" while hosted | `ZENDO_PUBLIC_URL` not set, so Zendo runs in local mode | Set `ZENDO_PUBLIC_URL` and `ZENDO_OAUTH_USERS` |
-| Log: `ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS …` | Hosted without an allow-list; OAuth stays off on purpose | Set `ZENDO_OAUTH_USERS` |
+| The container restarts again and again, log: `Zendo does not start: …` | Hosted with an incomplete setup or a token under 32 characters | Set what the log lists, the proxy secret in Caddy first ([Hosting](#hosting-behind-caddy-and-oauth2-proxy)) |
+| Log: `ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS …` | Hosted with `ZENDO_ALLOW_INSECURE=1` and without an allow-list; OAuth stays off on purpose | Set `ZENDO_OAUTH_USERS` |
 | "Invalid redirect" on the consent page | The client registered a redirect URI that is not Claude's or loopback | Add it to `ZENDO_OAUTH_REDIRECTS` if you trust that client |
+| Claude cannot register, `/oauth/register` answers `429` | More than 20 attempts from one address in ten minutes | Wait ten minutes, then connect again |
 | Claude reports `invalid_target` | The URL entered in Claude differs from `ZENDO_PUBLIC_URL` + `/mcp` (other host, `http`, trailing path) | Enter exactly `https://<ZENDO_PUBLIC_URL host>/mcp` |
 | Connector worked, now asks to sign in again | Refresh token expired (30 days unused), was revoked in Settings, or replayed | Reconnect; if you did not disconnect it, look at who else might hold the token |
 | Plan shows the wrong "today" around midnight | Container in UTC | `TZ=Europe/Berlin` |
+| stdio: a tool answers "Zendo was updated while this process was running" | The process is older than the database | Restart the agent or reconnect the server; nothing was written |
+| stdio: the agent reports that the server exited; its log says `no Zendo database at …` | No database at that path | Start Zendo once, or set `ZENDO_DATA_DIR` to the folder with `zendo.db` |
 | Agent changes do not show in the browser | The browser refreshes on window focus | Click into the Zendo window or reload |
 
 ## Limitations

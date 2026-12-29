@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { compareProjects } from '@/domain/selectors'
 import { Trash2, X } from 'lucide-react'
-import type { Priority, Recurrence, TaskStatus } from '@/domain/types'
+import type { Priority, Recurrence, Task, TaskStatus } from '@/domain/types'
 import { RECURRENCES, TASK_STATUSES } from '@/domain/types'
+import { movedOnce, repeatFromHere } from '@/domain/taskRules'
 import { useStore } from '@/store/useStore'
+import { useProjectOptions } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { fmtDate, fmtTime } from '@/domain/dates'
-import { Button, Checkbox, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
+import { Button, Checkbox, DateInput, Drawer, Field, IconButton, Input, Segmented, Select, Textarea, cx } from './ui'
 import { PlannedDateInput, fmtEstimate, useLocale } from './TaskBits'
 
 const ESTIMATES = [15, 30, 60, 120, 240, 480] as const
@@ -18,24 +19,36 @@ export default function TaskDrawer() {
   const taskId = useUi((s) => s.taskId)
   const close = useUi((s) => s.closeTask)
   const task = useStore((s) => s.tasks.find((x) => x.id === taskId))
-  const projects = useStore((s) => s.projects)
+  const projects = useProjectOptions(task?.projectId)
   const updateTask = useStore((s) => s.updateTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
   const completeTask = useStore((s) => s.completeTask)
   const deleteTask = useStore((s) => s.deleteTask)
   const addTaskNote = useStore((s) => s.addTaskNote)
   const [note, setNote] = useState('')
-  // an unsent note belongs to the task it was typed for
-  useEffect(() => setNote(''), [taskId])
+  // A move switched to "from now on" here: kept so that it can be switched back while the drawer is open.
+  const [once, setOnce] = useState<Pick<Task, 'regularDates' | 'recurrenceAnchor'> | null>(null)
+  // A note belongs to the task it was typed for: closed without Enter ("back", a swipe), it is kept there.
+  const typed = useRef('')
+  useEffect(() => {
+    typed.current = note
+  })
+  useEffect(() => {
+    setOnce(null)
+    return () => {
+      if (taskId && typed.current.trim()) addTaskNote(taskId, typed.current)
+      setNote('')
+    }
+  }, [taskId, addTaskNote])
 
   if (!task) return null
 
   const statusLabel = (s: TaskStatus) => t(`status.${s}`)
 
   return (
-    <Drawer open onClose={close}>
+    <Drawer open onClose={close} label={task.title || t('common.noTitle')}>
       <div className="mb-5 flex items-start gap-3">
-        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[7px]" />
+        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[7px]" />
         <textarea
           value={task.title}
           onChange={(e) => updateTask(task.id, { title: e.target.value })}
@@ -65,14 +78,11 @@ export default function TaskDrawer() {
         <Field label={t('task.project')}>
           <Select value={task.projectId ?? ''} onChange={(e) => updateTask(task.id, { projectId: e.target.value || null })}>
             <option value="">{t('task.chore')}</option>
-            {projects
-              .filter((p) => p.status === 'active' || p.status === 'planned' || p.id === task.projectId)
-              .sort(compareProjects)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
+            {projects.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
           </Select>
         </Field>
         <label className="flex items-center gap-2 text-[13px] text-ink-2">
@@ -109,12 +119,31 @@ export default function TaskDrawer() {
         {/* the planned day gets the wider column: it holds the "Today" chip beside the date */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_3fr]">
           <Field label={t('task.due')}>
-            <Input type="date" value={task.dueDate ?? ''} onChange={(e) => updateTask(task.id, { dueDate: e.target.value || undefined })} />
+            <DateInput value={task.dueDate ?? ''} onChange={(d) => updateTask(task.id, { dueDate: d || undefined })} />
           </Field>
           <Field label={t('task.planned')}>
             <PlannedDateInput value={task.plannedDate ?? ''} onChange={(d) => updateTask(task.id, { plannedDate: d || undefined, plannedStart: d ? task.plannedStart : undefined })} />
           </Field>
         </div>
+        {task.recurrence && (movedOnce(task) || once) && (
+          <div className="-mt-1 flex flex-wrap items-center gap-2 text-[12px] text-ink-2">
+            {t('task.moveApplies')}
+            <Segmented<'once' | 'always'>
+              size="sm"
+              value={movedOnce(task) ? 'once' : 'always'}
+              onChange={(v) => {
+                if (v === 'always' && task.regularDates) {
+                  setOnce({ regularDates: task.regularDates, recurrenceAnchor: task.recurrenceAnchor })
+                  updateTask(task.id, repeatFromHere(task))
+                } else if (v === 'once' && once) updateTask(task.id, once)
+              }}
+              options={[
+                { value: 'once', label: t('task.moveOnce') },
+                { value: 'always', label: t('task.moveAlways') },
+              ]}
+            />
+          </div>
+        )}
         {task.plannedDate && (
           <Field label={t('task.plannedStart')}>
             <div className="flex items-center gap-2">
@@ -128,7 +157,10 @@ export default function TaskDrawer() {
           </Field>
         )}
         <Field label={t('task.recurrence')}>
-          <Select value={task.recurrence ?? ''} onChange={(e) => updateTask(task.id, { recurrence: (e.target.value || undefined) as Recurrence | undefined })}>
+          <Select value={task.recurrence ?? ''} onChange={(e) => {
+              setOnce(null)
+              updateTask(task.id, { recurrence: (e.target.value || undefined) as Recurrence | undefined })
+            }}>
             <option value="">{t('recurrence.none')}</option>
             {RECURRENCES.map((r) => (
               <option key={r} value={r}>
@@ -156,10 +188,8 @@ export default function TaskDrawer() {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (note.trim()) {
-                addTaskNote(task.id, note)
-                setNote('')
-              }
+              if (note.trim()) addTaskNote(task.id, note)
+              setNote('')
             }}
           >
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('task.addNote')} />
@@ -172,6 +202,8 @@ export default function TaskDrawer() {
             size="sm"
             onClick={() => {
               if (window.confirm(t('task.deleteConfirm'))) {
+                if (note.trim()) addTaskNote(task.id, note) // so that undo brings it back too
+                typed.current = ''
                 deleteTask(task.id)
                 close()
               }

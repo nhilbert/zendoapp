@@ -9,6 +9,7 @@ import type { CalendarEvent, Locale, PlanBlock, Project, Settings, Task } from '
 import { DEFAULT_SETTINGS } from '../src/domain/types.ts'
 import { isHHMM, isISODate, rangeISO, todayISO } from '../src/domain/dates.ts'
 import { visibleBlocks } from '../src/domain/selectors.ts'
+import { privateProjectIds, visibleTasks } from '../src/domain/visibility.ts'
 
 export type AiProviderName = 'anthropic' | 'openai'
 
@@ -158,7 +159,7 @@ export function aiRoutes(repo: Repo, ai: ResolvedAi | null): Hono {
     const includePrivate = body.includePrivate === true
     const state = repo.loadState()
     const allProjects = state.projects as unknown as Project[]
-    const hiddenProjectIds = new Set(allProjects.filter((p) => p.private && !includePrivate).map((p) => p.id))
+    const hiddenProjectIds = includePrivate ? new Set<string>() : privateProjectIds(allProjects)
     const ctx = {
       today,
       now: dates[0] === today ? now : undefined,
@@ -166,7 +167,7 @@ export function aiRoutes(repo: Repo, ai: ResolvedAi | null): Hono {
       dates,
       settings: { ...DEFAULT_SETTINGS, ...(state.settings ?? {}) } as Settings,
       projects: allProjects.filter((p) => p.status === 'active' && !hiddenProjectIds.has(p.id)),
-      tasks: (state.tasks as unknown as Task[]).filter((t) => includePrivate || (!t.private && !(t.projectId && hiddenProjectIds.has(t.projectId)))),
+      tasks: visibleTasks(state.tasks as unknown as Task[], allProjects, !includePrivate),
       events: state.events as unknown as CalendarEvent[],
       // as in Week and Today: archived projects' blocks no longer take time; private ones always do
       blocks: visibleBlocks(state.blocks as unknown as PlanBlock[], allProjects, false),

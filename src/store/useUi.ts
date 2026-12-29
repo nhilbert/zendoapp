@@ -16,7 +16,6 @@ interface UiState {
   closeEvent: () => void
   openReplaced: () => void
   closeReplaced: () => void
-  closeAll: () => void
 }
 
 export const useUi = create<UiState>()((set) => ({
@@ -32,5 +31,4 @@ export const useUi = create<UiState>()((set) => ({
   closeEvent: () => set({ event: null }),
   openReplaced: () => set({ replacedOpen: true }),
   closeReplaced: () => set({ replacedOpen: false }),
-  closeAll: () => set({ captureOpen: false, taskId: null, event: null, replacedOpen: false }),
 }))

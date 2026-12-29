@@ -48,6 +48,33 @@ describe('mergeImportedEvents', () => {
     expect(r).toMatchObject({ total: 0, kept: 0, removed: 3 })
   })
 
+  it("keeps the owner's notes, also when the meeting moves, and never takes notes from the import", () => {
+    const a = known({ externalId: 'a#2026-10-21', notes: 'Beamer' })
+    const same = mergeImportedEvents([a], [ev({ externalId: 'a#2026-10-21' })])
+    expect(same.events[0].notes).toBe('Beamer')
+    expect(mergeImportedEvents(same.events, [ev({ externalId: 'a#2026-10-23' })]).events[0]).toMatchObject({ date: '2026-10-23', notes: 'Beamer' })
+  })
+
+  it('keeps a past meeting with notes like a linked one', () => {
+    const past = known({ externalId: 'n#2026-09-01', notes: 'Absprachen' })
+    expect(mergeImportedEvents([past], [], { windowFrom: '2026-10-12', keepLinkedSince: '2025-10-20' }).events.map((e) => e.id)).toEqual([past.id])
+  })
+
+  it("keeps the owner's choice whether a meeting blocks time, and follows the calendar without one", () => {
+    const own = known({ externalId: 'a#2026-10-21', availability: 'free', ownAvailability: true })
+    const plain = known({ externalId: 'b#2026-10-21', availability: 'free' })
+    const { events } = mergeImportedEvents([own, plain], [ev({ externalId: 'a#2026-10-21', availability: 'busy' }), ev({ externalId: 'b#2026-10-21', availability: 'busy' })])
+    expect(events.map((e) => e.availability)).toEqual(['free', 'busy'])
+    expect(events[0].ownAvailability).toBe(true)
+  })
+
+  it('with keepNotes, a meeting the import does not name stays when it has notes', () => {
+    const [noted, plain] = [known({ externalId: 'n#2026-09-01', notes: 'Absprachen' }), known({ externalId: 'p#2026-09-01', projectId: 'p' })]
+    const r = mergeImportedEvents([noted, plain], [ev({ externalId: 'x#2026-10-21' })], { keepNotes: true })
+    expect(r.events.map((e) => e.externalId)).toEqual(['x#2026-10-21', 'n#2026-09-01'])
+    expect(r).toMatchObject({ total: 1, kept: 0, removed: 1 })
+  })
+
   it('without a window, nothing outside the import is kept', () => {
     const r = mergeImportedEvents([known({ externalId: 'l#2026-09-01', projectId: 'p' })], [])
     expect(r.events).toEqual([])

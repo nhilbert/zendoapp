@@ -6,14 +6,16 @@ import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Sparkles, Video, X } fro
 import type { ISODate, PlanBlock, Project } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
 import { BLOCK_SIZES, BLOCK_SIZE_LABEL } from '@/domain/types'
-import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO, todayISO } from '@/domain/dates'
+import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO } from '@/domain/dates'
 import { blocksOn, dayCapacity, eventsOn, isBlocking, isOverplanned, tasksDueOn, visibleBlocks, type DayCapacity } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
-import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { CalendarNotice } from '@/components/CalendarNotice'
+import { useCountedBlocks, useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
-import { Draggable, Droppable, collision, useDndSensors } from '@/components/dnd'
-import { Button, IconButton, PageHeader, cx, useIsPhone } from '@/components/ui'
+import { Draggable, Droppable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
+import { Button, IconButton, PageHeader, cx, removeRow, useIsPhone } from '@/components/ui'
 import { ProjectDot, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { useToday } from '@/components/useNow'
 import { type ProposedBlock, fitProposal } from '@/ai/week'
 import { aiErrorText } from '@/ai/errors'
 import { proposeWeek } from '@/ai'
@@ -28,10 +30,16 @@ type ProposalState = { status: 'loading' } | { status: 'ready'; summary: string;
 export default function WeekPage() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const [offset, setOffset] = useState(0)
+  // null: the current week, which follows to the next one; a week chosen by hand stays
+  const [picked, setPicked] = useState<ISODate | null>(null)
   const [active, setActive] = useState<{ type: 'proj' | 'block'; id: string } | null>(null)
-  const today = todayISO()
-  const start = addDaysISO(startOfWeekISO(today), offset * 7)
+  const today = useToday()
+  const thisWeek = startOfWeekISO(today)
+  const start = picked ?? thisWeek
+  const move = (days: number) => {
+    const next = addDaysISO(start, days)
+    setPicked(next === thisWeek ? null : next)
+  }
   const weeks = [rangeISO(start, 7), rangeISO(addDaysISO(start, 7), 7)]
 
   const projects = useVisibleProjects()
@@ -58,7 +66,7 @@ export default function WeekPage() {
     // private projects (blocks and summary may name them) must not survive "hide private". Late answers are ignored.
     request.current += 1
     setProposal(null)
-  }, [offset, hidePrivate])
+  }, [start, hidePrivate])
   const propose = async () => {
     const mine = ++request.current
     setProposal({ status: 'loading' })
@@ -123,18 +131,19 @@ export default function WeekPage() {
             <Button variant="ghost" size="sm" onClick={() => void propose()} disabled={proposal?.status === 'loading'} title={t('week.proposeTitle')}>
               <Sparkles size={14} className="text-accent" /> {t('week.propose')}
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setOffset(0)} disabled={offset === 0}>
+            <Button variant="ghost" size="sm" onClick={() => setPicked(null)} disabled={start === thisWeek}>
               {t('week.thisWeek')}
             </Button>
-            <IconButton label="‹" onClick={() => setOffset((o) => o - 1)}>
+            <IconButton label="‹" onClick={() => move(-7)}>
               <ChevronLeft size={16} />
             </IconButton>
-            <IconButton label="›" onClick={() => setOffset((o) => o + 1)}>
+            <IconButton label="›" onClick={() => move(7)}>
               <ChevronRight size={16} />
             </IconButton>
           </>
         }
       />
+      <CalendarNotice />
 
       {proposal && (
         <div className="card mb-6 flex flex-col gap-3 px-4 py-3 md:flex-row md:items-start">
@@ -166,16 +175,16 @@ export default function WeekPage() {
         </div>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext accessibility={useDndAccessibility()} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         {/* Drag palette: desktop only – on phones each day has a "Block" picker instead. */}
         <div className="mb-6 hidden flex-wrap items-center gap-2 md:flex">
           <span className="mr-2 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-3">{t('week.palette')}</span>
           {activeProjects.map((p) => (
-            <Draggable key={p.id} id={`proj:${p.id}`}>
+            <Draggable key={p.id} id={`proj:${p.id}`} label={p.name}>
               <PaletteChip project={p} />
             </Draggable>
           ))}
-          <Draggable id={`proj:${CHORES}`}>
+          <Draggable id={`proj:${CHORES}`} label={t('week.chores')}>
             <PaletteChip project={null} />
           </Draggable>
         </div>
@@ -243,7 +252,7 @@ function BlockChip({
     <span
       style={projectVars(project?.color ?? null)}
       title={absorbed && absorbed.meetingMinutes > 0 ? t('week.blockIncludes', { hours: fmtHours(absorbed.meetingMinutes, locale) }) : undefined}
-      className="pc-soft group/blk inline-flex h-6 max-w-full select-none items-center gap-1.5 rounded-full pl-2.5 pr-1 text-[12px] text-ink"
+      className="pc-soft group/blk inline-flex h-6 max-w-full pointer-coarse:h-11 select-none items-center gap-1.5 rounded-full pl-2.5 pr-1 text-[12px] text-ink"
     >
       <ProjectDot color={project?.color ?? null} size={6} />
       <span className="truncate">{project ? project.name : t('week.chores')}</span>
@@ -254,7 +263,7 @@ function BlockChip({
           onCycle?.()
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="tnum rounded-full px-1.5 font-medium hover:bg-surface"
+        className="touch-size tnum rounded-full px-1.5 font-medium hover:bg-surface"
         title={t('week.clickToResize')}
       >
         {BLOCK_SIZE_LABEL[block.size]}
@@ -265,10 +274,10 @@ function BlockChip({
           type="button"
           onClick={(e) => {
             e.stopPropagation()
-            onRemove()
+            removeRow(e.currentTarget, onRemove)
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          className="reveal rounded-full p-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/blk:opacity-100"
+          className="touch-size reveal inline-flex items-center justify-center rounded-full p-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/blk:opacity-100"
           aria-label={t('common.remove')}
         >
           <X size={11} />
@@ -293,7 +302,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
   const projectMap = useProjectMap()
   const activeProjects = projects.filter((p) => p.status === 'active')
 
-  const cap = dayCapacity(date, settings, events, blocks, tasks)
+  const cap = dayCapacity(date, settings, events, useCountedBlocks(), tasks)
   const dayEvents = eventsOn(events, date)
   const dayBlocks = blocksOn(blocks, date)
   const due = tasksDueOn(tasks, date).filter((x) => x.status !== 'done')
@@ -308,15 +317,15 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
   }
 
   return (
-    <Droppable id={`day:${date}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'opacity-60', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
-      <div className="relative w-16 shrink-0 pt-0.5">
+    <Droppable id={`day:${date}`} label={`${fmtWeekday(date, locale)} ${fmtDate(date, locale)}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'quiet', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
+      <div className="relative w-16 shrink-0 pt-0.5 pointer-coarse:w-[88px]">
         {/* One "+" for a block or a meeting; no drag needed, so it works on phones and with the keyboard. */}
         {!compact && (
-          <label className="reveal absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
+          <label className="touch-size reveal absolute right-0 top-0 flex h-5 w-5 pointer-coarse:z-[1] items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
             <span className="sr-only">{t('week.add')}</span>
             <Plus size={14} aria-hidden />
             <select
-              className="absolute inset-0 cursor-pointer opacity-0"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               value=""
               onChange={(e) => {
                 const v = e.target.value
@@ -337,19 +346,21 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
             </select>
           </label>
         )}
-        <Link to={`/today?date=${date}`} className="block hover:text-accent">
+        <Link to={`/today?date=${date}`} className="hit block hover:text-accent pointer-coarse:w-11">
           <div className={cx('text-[11px] uppercase tracking-wide', isToday ? 'text-accent' : 'text-ink-3')}>{fmtWeekday(date, locale)}</div>
           <div className={cx('tnum text-[18px] leading-tight', isToday ? 'font-medium text-accent' : 'text-ink')}>{Number(date.slice(8, 10))}</div>
         </Link>
-        {!compact && cap.isWorkDay && <DayLoad cap={cap} />}
+        {!compact && cap.isWorkDay && <DayLoad cap={cap} shown={dayBlocks} />}
       </div>
       <div className="min-w-0 flex-1">
         {!compact && (
           <div className="flex min-h-[24px] flex-wrap items-start gap-1.5">
             {dayBlocks.map((b) => (
-              <Draggable key={b.id} id={`block:${b.id}`} className="max-w-full">
-                <BlockChip block={b} project={b.projectId ? (projectMap.get(b.projectId) ?? null) : null} onCycle={() => cycleSize(b)} onRemove={() => removeBlock(b.id)} absorbed={capOf(b.id)} />
-              </Draggable>
+              <div key={b.id} data-row className="max-w-full">
+                <Draggable id={`block:${b.id}`} label={(b.projectId && projectMap.get(b.projectId)?.name) || t('week.chores')} className="max-w-full">
+                  <BlockChip block={b} project={b.projectId ? (projectMap.get(b.projectId) ?? null) : null} onCycle={() => cycleSize(b)} onRemove={() => removeBlock(b.id)} absorbed={capOf(b.id)} />
+                </Draggable>
+              </div>
             ))}
             {proposed.map((b) => (
               <ProposedChip key={b.key} block={b} project={b.projectId ? (activeProjects.find((p) => p.id === b.projectId) ?? null) : null} onRemove={() => onDropProposed(b.key)} />
@@ -384,9 +395,9 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
 
 /**
  * The day's load under the date: a small ring (meetings grey, planned blocks in their project colour with the
- * project's own meetings darker, the rest free) and the free hours next to it; amber when overplanned.
+ * project's own meetings darker, blocks of hidden private projects grey like meetings, the rest unplanned) and the unplanned hours next to it; amber when overplanned.
  */
-function DayLoad({ cap }: { cap: DayCapacity }) {
+function DayLoad({ cap, shown }: { cap: DayCapacity; shown: PlanBlock[] }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
@@ -401,8 +412,9 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
     stops.push(`${color} ${at}% ${to}%`)
     at = to
   }
-  add('var(--ink-3)', cap.uncoveredMeetingMinutes)
-  for (const b of cap.blocks) {
+  const isShown = (b: { id: string }) => shown.some((x) => x.id === b.id)
+  add('var(--ink-3)', cap.uncoveredMeetingMinutes + cap.blocks.reduce((sum, b) => sum + (isShown(b) ? 0 : b.minutes), 0))
+  for (const b of cap.blocks.filter(isShown)) {
     const color = `var(--c-${(b.projectId && projectMap.get(b.projectId)?.color) || 'neutral'})`
     add(`color-mix(in oklab, ${color} 60%, var(--ink))`, b.meetingMinutes)
     add(color, b.minutes - b.meetingMinutes)
@@ -410,9 +422,9 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
   stops.push(`var(--surface-3) ${at}% 100%`)
   // a ring, not a disc: the mask cuts the middle out, so today's tint and the drop highlight show through
   const hole = 'radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px))'
-  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.free', { hours: fmtHours(cap.freeMinutes, locale) })
+  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
   return (
-    <div className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
+    <div data-testid="day-load" className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
       {/* the outline sits on a wrapper: the mask would cut it off the ring itself */}
       <span aria-hidden className={cx('shrink-0 rounded-full', over && 'outline outline-[1.5px] outline-offset-1 outline-amber')}>
         <span className="block h-5 w-5 rounded-full" style={{ background: `conic-gradient(${stops.join(', ')})`, mask: hole, WebkitMask: hole }} />
@@ -430,7 +442,7 @@ function ProposedChip({ block, project, onRemove }: { block: ProposedBlock; proj
     <span
       style={projectVars(project?.color ?? null)}
       title={[block.note, block.reason].filter(Boolean).join(' – ')}
-      className="pc-line inline-flex h-6 max-w-full select-none items-center gap-1.5 rounded-full border border-dashed pl-2.5 pr-1 text-[12px] text-ink-2"
+      className="pc-line inline-flex h-6 max-w-full pointer-coarse:h-11 select-none items-center gap-1.5 rounded-full border border-dashed pl-2.5 pr-1 text-[12px] text-ink-2"
     >
       <ProjectDot color={project?.color ?? null} size={6} />
       <span className="truncate">
@@ -438,7 +450,7 @@ function ProposedChip({ block, project, onRemove }: { block: ProposedBlock; proj
         {block.note && <span className="text-ink-3"> · {block.note}</span>}
       </span>
       <span className="tnum px-1 font-medium">{BLOCK_SIZE_LABEL[block.size]}</span>
-      <button type="button" onClick={onRemove} className="rounded-full p-0.5 text-ink-3 hover:text-ink" aria-label={t('common.remove')}>
+      <button type="button" onClick={onRemove} className="touch-size inline-flex items-center justify-center rounded-full p-0.5 text-ink-3 hover:text-ink" aria-label={t('common.remove')}>
         <X size={11} />
       </button>
     </span>
@@ -452,11 +464,11 @@ function EventLine({ event }: { event: VisibleEvent }) {
   const openEvent = useUi((s) => s.openEvent)
   const project = event.projectId && !event.masked ? projectMap.get(event.projectId) : null
   return (
-    <li className="flex items-center gap-2">
+    <li className="touch-row flex items-center gap-2">
       <button
         type="button"
         onClick={() => !event.masked && openEvent(event.id)}
-        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'opacity-60')}
+        className={cx('hit flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'quiet')}
       >
         <span className="tnum w-[88px] shrink-0 text-ink-3">{event.allDay ? t('today.allDay') : `${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)}`}</span>
         {event.kind === 'online' ? <Video size={12} className="shrink-0 text-ink-3" /> : <MapPin size={12} className="shrink-0 text-ink-3" />}

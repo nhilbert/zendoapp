@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { Task } from '@/domain/types'
-import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate, todayISO } from '@/domain/dates'
+import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, overdueTasks, plannedVsActual, projectsWithoutNextAction, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
-import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { useListedTasks, useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, IconButton, PageHeader, SectionLabel, Segmented, Textarea, cx } from '@/components/ui'
-import { ProjectChip, ProjectDot, TaskMeta, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
+import { Button, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
+import { Journal } from '@/components/Journal'
+import { useToday } from '@/components/useNow'
+import { ProjectChip, ProjectDot, TaskMeta, TickBox, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
 
 type Mode = 'daily' | 'weekly'
 
@@ -17,9 +18,15 @@ export default function ReviewPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const mode = (params.get('mode') as Mode) || 'daily'
-  const today = todayISO()
+  const today = useToday()
   const date = params.get('date') ?? today
-  const set = (next: { mode?: Mode; date?: string }) => setParams({ mode: next.mode ?? mode, date: next.date ?? date })
+  // The current day or week goes without a date, so that the page follows to the new one.
+  const set = (next: { mode?: Mode; date?: string }) => {
+    const m = next.mode ?? mode
+    const d = next.date ?? date
+    const current = m === 'weekly' ? startOfWeekISO(d) === startOfWeekISO(today) : d === today
+    setParams(current ? { mode: m } : { mode: m, date: d })
+  }
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -28,7 +35,7 @@ export default function ReviewPage() {
         right={
           <Segmented<Mode>
             value={mode}
-            onChange={(m) => set({ mode: m, date: m === 'weekly' ? startOfWeekISO(date) : date })}
+            onChange={(m) => set({ mode: m })}
             options={[
               { value: 'daily', label: t('review.daily') },
               { value: 'weekly', label: t('review.weekly') },
@@ -63,70 +70,17 @@ function Nav({ label, onPrev, onNext, onToday }: { label: string; onPrev: () => 
   )
 }
 
-function Journal({ kind, date }: { kind: Mode; date: string }) {
-  const { t } = useTranslation()
-  const review = useStore((s) => s.reviews.find((r) => r.kind === kind && r.date === date))
-  const saveReview = useStore((s) => s.saveReview)
-  const [value, setValue] = useState(review?.notes ?? '')
-  const latest = useRef(value)
-  const typing = useRef(false)
-  const edit = (v: string) => {
-    latest.current = v
-    setValue(v)
-  }
-  // only persist real changes – visiting a day must not create an empty review
-  const persist = (v: string) => {
-    const stored = useStore.getState().reviews.find((r) => r.kind === kind && r.date === date)?.notes ?? ''
-    if (v !== stored) saveReview(kind, date, v)
-  }
-  // Another day, or a change from elsewhere while not typing here.
-  useEffect(() => edit(review?.notes ?? ''), [kind, date]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!typing.current) edit(review?.notes ?? '')
-  }, [review?.notes])
-  // Saved shortly after typing stops, and when the day, the page or the tab is left – not only on blur.
-  useEffect(() => {
-    const timer = window.setTimeout(() => persist(value), 800)
-    return () => window.clearTimeout(timer)
-  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const onHide = () => persist(latest.current)
-    window.addEventListener('pagehide', onHide)
-    return () => {
-      window.removeEventListener('pagehide', onHide)
-      persist(latest.current)
-    }
-  }, [kind, date]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div>
-      <SectionLabel>{t('review.journal')}</SectionLabel>
-      <Textarea
-        value={value}
-        onChange={(e) => edit(e.target.value)}
-        onFocus={() => (typing.current = true)}
-        onBlur={() => {
-          typing.current = false
-          persist(value)
-        }}
-        placeholder={kind === 'daily' ? t('review.journalDaily') : t('review.journalWeekly')}
-        className="min-h-[120px]"
-      />
-    </div>
-  )
-}
-
-function TaskList({ items, empty }: { items: Task[]; empty?: string }) {
+function TaskList({ items, empty }: { items: ListedTask[]; empty?: string }) {
   const { t } = useTranslation()
   const openTask = useUi((s) => s.openTask)
-  const completeTask = useStore((s) => s.completeTask)
   if (items.length === 0) return <p className="text-[13px] text-ink-3">{empty ?? t('review.nothing')}</p>
   return (
     <ul className="flex flex-col">
       {items.map((x) => (
-        <li key={x.id} className="flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-          <Checkbox checked={x.status === 'done'} onChange={(v) => completeTask(x.id, v)} className="mt-[3px]" />
-          <button type="button" onClick={() => openTask(x.id)} className="min-w-0 flex-1 text-left">
-            <div className={cx('text-[14px]', x.status === 'done' && 'strike')}>{x.title}</div>
+        <li key={x.id} className="touch-row touch-row-top flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+          <TickBox task={x} className="mt-[3px]" />
+          <button type="button" onClick={() => openTask(x.id)} className="hit min-w-0 flex-1 text-left">
+            <div className={cx('text-[14px] wrap-anywhere', isTicked(x) && 'strike')}>{x.title}</div>
             <TaskMeta task={x} className="mt-0.5" />
           </button>
         </li>
@@ -138,9 +92,9 @@ function TaskList({ items, empty }: { items: Task[]; empty?: string }) {
 function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   const tasks = useVisibleTasks()
-  const allTasks = useStore((s) => s.tasks)
+  const allTasks = useListedTasks()
   const events = useVisibleEvents()
   const blocks = useVisibleBlocks()
   const projects = useVisibleProjects()
@@ -199,7 +153,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
       </div>
 
       <div>
-        <SectionLabel right={<Link to={`/today?date=${tomorrow}`} className="text-[12px] text-ink-2 hover:text-ink">{t('review.openToday')} →</Link>}>
+        <SectionLabel right={<Link to={`/today?date=${tomorrow}`} className="hit text-[12px] text-ink-2 hover:text-ink">{t('review.openToday')} →</Link>}>
           {t('review.tomorrow')} · {fmtWeekday(tomorrow, locale)} {fmtDate(tomorrow, locale)}
         </SectionLabel>
         {tomorrowEvents.length + tomorrowTasks.length + tomorrowBlocks.length === 0 ? (
@@ -226,7 +180,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
         )}
       </div>
 
-      <Journal kind="daily" date={date} />
+      <Journal kind="daily" date={date} label={t('review.journal')} placeholder={t('review.journalDaily')} className="min-h-[120px]" />
       {missing.length > 0 && (
         <p className="text-[12px] text-amber">
           {t('review.noNextAction')}: {missing.map((p) => p.name).join(', ')}
@@ -239,9 +193,9 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
 function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   const tasks = useVisibleTasks()
-  const allTasks = useStore((s) => s.tasks)
+  const allTasks = useListedTasks()
   const projects = useVisibleProjects()
   const blocks = useVisibleBlocks()
   const settings = useStore((s) => s.settings)
@@ -260,7 +214,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
       <Nav label={label} onPrev={() => setMonday(addDaysISO(monday, -7))} onNext={() => setMonday(addDaysISO(monday, 7))} onToday={monday !== startOfWeekISO(today) ? () => setMonday(startOfWeekISO(today)) : undefined} />
 
       <div>
-        <SectionLabel right={<Link to="/week" className="text-[12px] text-ink-2 hover:text-ink">{t('review.openWeek')} →</Link>}>
+        <SectionLabel right={<Link to="/week" className="hit text-[12px] text-ink-2 hover:text-ink">{t('review.openWeek')} →</Link>}>
           {t('review.plannedVsActual')} · {t('review.done', { count: doneCount })}
         </SectionLabel>
         {rows.length === 0 ? (
@@ -298,7 +252,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
             <ul className="flex flex-col gap-1 text-[13px]">
               {missing.map((p) => (
                 <li key={p.id}>
-                  <Link to={`/projects/${p.id}`} className="flex items-center gap-2 text-amber hover:underline">
+                  <Link to={`/projects/${p.id}`} className="touch-row flex items-center gap-2 text-amber hover:underline">
                     <ProjectDot color={p.color} /> {p.name}
                   </Link>
                 </li>
@@ -331,7 +285,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
         )}
       </div>
 
-      <Journal kind="weekly" date={monday} />
+      <Journal kind="weekly" date={monday} label={t('review.journal')} placeholder={t('review.journalWeekly')} className="min-h-[120px]" />
     </div>
   )
 }

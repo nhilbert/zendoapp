@@ -3,6 +3,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 import type { Repo } from './repo.ts'
 import { escapeHtml, signedInUser, simplePage } from './oauth.ts'
+import { Arming } from './arming.ts'
 import { translator } from './i18n.ts'
 import { renderScreens, TRMNL_VIEWS, VIEW_LABEL_KEY, type DisplayState, type TrmnlView } from './trmnl-screens.ts'
 import { DEFAULT_SETTINGS, type Locale } from '../src/domain/types.ts'
@@ -11,7 +12,8 @@ import { nowHHMM, todayISO } from '../src/domain/dates.ts'
 /**
  * Zendo as a TRMNL plugin (docs/trmnl.md), following TRMNL's plugin flows:
  *  - GET/POST /trmnl/install   TRMNL sends the browser here; the signed-in owner picks the view, Zendo trades the
- *                              code for an access token and returns to TRMNL. Behind the login proxy.
+ *                              code for an access token and returns to TRMNL. Behind the login proxy; hosted only
+ *                              after "Connect a TRMNL" in Settings, for one installation (server/arming.ts).
  *  - POST /trmnl/installed     TRMNL confirms the installation (bearer token); only then the display gets screens.
  *  - POST /trmnl/markup        a screen request (bearer token): HTML for the four TRMNL layouts.
  *  - POST /trmnl/uninstalled   TRMNL reports the plugin removed (bearer token).
@@ -25,7 +27,7 @@ export interface TrmnlConfig {
   userHeader?: string
   /** Hosted: require the reverse proxy secret on human installation/management pages. */
   proxySecret?: string
-  /** TRMNL account e-mails accepted when TRMNL confirms an installation; empty = any. */
+  /** TRMNL account e-mails expected when TRMNL confirms an installation; empty = any. Catches mix-ups; the approval above decides. */
   accounts: string[]
   /** TRMNL's code exchange, injectable for tests. */
   tokenUrl?: string
@@ -62,20 +64,36 @@ interface Connection {
   user: string
   user_uuid: string | null
   plugin_setting_id: string | null
+  account: string | null
   active: number
+  created_at: string
+  last_used_at: string | null
 }
+
+/** Names a connection towards the browser without showing the stored token hash. */
+const publicId = (conn: Connection) => sha256(`connection:${conn.hash}`).slice(0, 32)
 
 export class TrmnlService {
   private db: DatabaseSync
   private repo: Repo
   private cfg: TrmnlConfig
   private pending = new Map<string, Pending>()
+  private arming = new Arming()
 
   constructor(db: DatabaseSync, repo: Repo, cfg: TrmnlConfig) {
     this.db = db
     this.repo = repo
     const norm = (list: string[]) => list.map((u) => u.trim().toLowerCase()).filter(Boolean)
     this.cfg = { ...cfg, allowedUsers: norm(cfg.allowedUsers), accounts: norm(cfg.accounts), userHeader: cfg.userHeader?.toLowerCase() }
+  }
+
+  /** Only a signed-in owner can open the window for the next installation; a local browser needs none. */
+  arm(user: string): number {
+    return this.arming.arm(user)
+  }
+
+  private get local(): boolean {
+    return this.cfg.allowedUsers.length === 0
   }
 
   private locale(): Locale {
@@ -143,8 +161,9 @@ export class TrmnlService {
       const code = c.req.query('code')
       const callback = c.req.query('installation_callback_url')
       if (!code || !isTrmnlUrl(callback)) return this.message(c, 'trmnl.installFailed', 400)
+      if (!this.local && this.arming.until(user) === null) return this.message(c, 'trmnl.notStarted', 403)
       const request = this.remember({ kind: 'install', code, callback: callback!, user, expires: Date.now() + PENDING_TTL_MS })
-      return this.page(c, 'trmnl.installTitle', this.picker('/trmnl/install', request))
+      return this.page(c, 'trmnl.installTitle', `<p class="warn">${escapeHtml(translator(this.locale())('trmnl.installOnlyYou'))}</p>` + this.picker('/trmnl/install', request))
     })
 
     app.post('/install', async (c) => {
@@ -155,6 +174,8 @@ export class TrmnlService {
       if (!req || req.kind !== 'install' || req.expires < Date.now()) return this.message(c, 'trmnl.expired', 400)
       if (signedInUser(c, this.cfg) !== req.user) return this.message(c, 'trmnl.notAllowed', 403)
       if (!isView(form.view)) return this.message(c, 'trmnl.expired', 400)
+      // Used up before the exchange, so two open pages cannot both go through.
+      if (!this.local && !this.arming.consume(req.user)) return this.message(c, 'trmnl.notStarted', 403)
       const token = await this.exchange(req.code)
       if (!token) return this.message(c, 'trmnl.installFailed', 502)
       this.db.prepare('DELETE FROM trmnl_connections WHERE active = 0 AND created_at < ?').run(new Date(Date.now() - UNCONFIRMED_TTL_MS).toISOString())
@@ -226,6 +247,29 @@ export class TrmnlService {
       // Back to the plugin's settings in TRMNL, which then asks for a fresh screen.
       const back = conn?.plugin_setting_id && /^\d+$/.test(conn.plugin_setting_id) ? `https://trmnl.com/plugin_settings/${conn.plugin_setting_id}/edit?force_refresh=true` : null
       return this.page(c, 'trmnl.manageTitle', `<p>${escapeHtml(t('trmnl.saved'))}</p>${back ? `<p><a href="${back}">${escapeHtml(t('trmnl.back'))}</a></p>` : ''}`)
+    })
+    return app
+  }
+
+  /** Settings → TRMNL displays (under /api, behind the x-zendo guard). */
+  adminRoutes(): Hono {
+    const app = new Hono()
+    const rows = () => this.db.prepare('SELECT * FROM trmnl_connections ORDER BY created_at, rowid').all() as unknown as Connection[]
+    app.use('*', async (c, next) => (signedInUser(c, this.cfg) ? next() : c.json({ error: 'forbidden' }, 403)))
+    app.get('/connections', (c) => {
+      const until = this.arming.until(signedInUser(c, this.cfg)!)
+      return c.json({
+        connections: rows().map((r) => ({ id: publicId(r), view: r.view, user: r.user, account: r.account, active: !!r.active, createdAt: r.created_at, lastUsedAt: r.last_used_at })),
+        armRequired: !this.local,
+        armedUntil: until === null ? null : new Date(until).toISOString(),
+      })
+    })
+    app.post('/arm', (c) => c.json({ armedUntil: this.local ? null : new Date(this.arm(signedInUser(c, this.cfg)!)).toISOString() }))
+    // Its token stops working at once; the display keeps its last picture until the plugin is removed in TRMNL.
+    app.delete('/connections/:id', (c) => {
+      const conn = rows().find((r) => publicId(r) === c.req.param('id'))
+      if (conn) this.db.prepare('DELETE FROM trmnl_connections WHERE hash = ?').run(conn.hash)
+      return c.json({ ok: !!conn })
     })
     return app
   }

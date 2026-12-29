@@ -106,6 +106,9 @@ export const isHHMM = (s: unknown): s is HHMM => typeof s === 'string' && /^([01
 /** A real calendar date in 'YYYY-MM-DD' form ('2026-02-31' is rejected: it would roll over into March). */
 export const isISODate = (s: unknown): s is ISODate => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && toISODate(fromISODate(s)) === s
 
+/** False for the years a date field sends while one is being typed (0002, 0020, 0202). */
+export const isPlausibleDay = (d: ISODate): boolean => d >= '1900'
+
 export function hhmmToMinutes(t: HHMM): number {
   const [h, m] = t.split(':').map(Number)
   return h * 60 + (m || 0)

@@ -8,7 +8,7 @@ import type { Context, Next } from 'hono'
 export const PROXY_SECRET_HEADER = 'x-zendo-proxy-secret'
 
 export function fromProxy(headers: Headers, secret?: string): boolean {
-  if (!secret) return true // local use / backwards-compatible rollout; warn in hosted mode
+  if (!secret) return true // local use; hosted, the server does not start without one (server/config.ts)
   const given = headers.get(PROXY_SECRET_HEADER)
   if (given === null) return false
   const actual = Buffer.from(given)
@@ -26,9 +26,9 @@ export function fromProxy(headers: Headers, secret?: string): boolean {
 export function isTrusted(headers: Headers, url: string, publicUrl?: URL): boolean {
   const hostHeader = headers.get('host') ?? new URL(url).host
   const host = hostHeader.replace(/:\d+$/, '')
-  if (host !== '127.0.0.1' && host !== 'localhost' && host !== publicUrl?.hostname) return false
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]' && host !== publicUrl?.hostname) return false
   const origin = headers.get('origin')
-  if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) && origin !== publicUrl?.origin) return false
+  if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin) && origin !== publicUrl?.origin) return false
   return headers.get('x-zendo') === '1'
 }
 
@@ -42,7 +42,7 @@ export interface Access {
   users: string[]
   userHeader: string
   captureToken?: string
-  /** Optional shared secret that Caddy overwrites on every upstream request. */
+  /** Shared secret that Caddy overwrites on every upstream request; required when hosted. */
   proxySecret?: string
 }
 

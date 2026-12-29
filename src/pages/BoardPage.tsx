@@ -16,11 +16,13 @@ import type { ProjectColor, Task, TaskStatus } from '@/domain/types'
 import { TASK_STATUSES } from '@/domain/types'
 import { sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { useBack } from '@/components/back'
 import { useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
-import { Draggable, Droppable, useDndSensors } from '@/components/dnd'
-import { Checkbox, IconButton, PageHeader, Segmented, cx, isTyping, useIsPhone, useLocalState } from '@/components/ui'
-import { PriorityBar, ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
+import { Draggable, Droppable, useDndAccessibility, useDndSensors } from '@/components/dnd'
+import { IconButton, PageHeader, Segmented, cx, dialogOpen, isTyping, useIsPhone, useLocalState } from '@/components/ui'
+import { PriorityBar, ProjectDot, TaskMeta, TickBox, projectVars, useProjectMap } from '@/components/TaskBits'
 
 const CHORES = '__chores__'
 /** color null = chores (neutral dot); no color = "all projects" (no dot). */
@@ -132,7 +134,7 @@ export default function BoardPage() {
   // [ and ] step through the projects.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || dialogOpen()) return
       if (e.key === '[') step(-1)
       else if (e.key === ']') step(1)
     }
@@ -162,7 +164,7 @@ export default function BoardPage() {
                 aria-expanded={picking}
                 aria-controls={picking ? pickerId : undefined}
                 title={t('board.pick')}
-                className="flex min-w-0 max-w-[62vw] items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2 md:max-w-[340px]"
+                className="hit flex min-w-0 max-w-[62vw] items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2 md:max-w-[340px]"
               >
                 {scope?.color !== undefined && <ProjectDot color={scope.color} />}
                 <span className="truncate text-[15px] font-medium">{scope?.name}</span>
@@ -189,7 +191,7 @@ export default function BoardPage() {
           />
         </div>
       )}
-      <DndContext sensors={sensors} collisionDetection={boardCollision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setInd(null)}>
+      <DndContext accessibility={useDndAccessibility()} sensors={sensors} collisionDetection={boardCollision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setInd(null)}>
         <div
           className={
             asList
@@ -205,6 +207,7 @@ export default function BoardPage() {
               <Droppable
                 key={status}
                 id={`col:${status}`}
+                label={t(`status.${status}`)}
                 className={cx(
                   'group/col flex flex-col rounded-2xl bg-surface-2/60 p-2 transition-colors',
                   !asList && 'min-h-[60vh] w-[82vw] max-w-[340px] shrink-0 snap-start md:w-auto md:max-w-none',
@@ -217,7 +220,7 @@ export default function BoardPage() {
                       type="button"
                       onClick={() => setUnfolded((u) => (u.includes(status) ? u.filter((x) => x !== status) : [...u, status]))}
                       aria-expanded={!folded}
-                      className="-my-1 flex items-center gap-1 py-1"
+                      className="hit -my-1 flex items-center gap-1 py-1"
                     >
                       {label}
                       <span className="text-[11px] text-ink-3">{folded ? '▸' : '▾'}</span>
@@ -239,7 +242,7 @@ export default function BoardPage() {
                     <div className="flex flex-col gap-2">
                       {col.map((task) => (
                         <CardSlot key={task.id} task={task} indicator={indicator?.cardId === task.id ? indicator.position : null}>
-                          <Draggable id={`task:${task.id}`} onClick={() => openTask(task.id)}>
+                          <Draggable id={`task:${task.id}`} label={task.title} onClick={() => openTask(task.id)}>
                             <Card task={task} hideProject={filter !== ''} />
                           </Draggable>
                         </CardSlot>
@@ -291,6 +294,7 @@ function ScopeMenu({
     closeRef.current()
     if (refocus) anchor.current?.focus()
   }
+  useBack(true, () => close(true))
   const typed = useRef({ text: '', at: 0 })
   // Space picks on release, so the release does not land on the name button and open the list again.
   const spaceDown = useRef(false)
@@ -305,8 +309,8 @@ function ScopeMenu({
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.parentElement?.contains(e.target as Node)) closeRef.current()
     }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
   }, [])
   // Start under the name, shifted left as far as needed to stay on screen.
   useLayoutEffect(() => {
@@ -384,7 +388,7 @@ function ScopeMenu({
             onPick(item.id)
             close(true)
           }}
-          className={cx('flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px]', i === active && 'bg-surface-2', item.id === value ? 'font-medium text-ink' : 'text-ink-2')}
+          className={cx('touch-row flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px]', i === active && 'bg-surface-2', item.id === value ? 'font-medium text-ink' : 'text-ink-2')}
         >
           {item.color !== undefined ? <ProjectDot color={item.color} /> : <span className="w-2 shrink-0" />}
           <span className="truncate">{item.name}</span>
@@ -397,10 +401,8 @@ function ScopeMenu({
 /** hideProject: with one project (or chores) chosen, every card would repeat its name. */
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
-function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean; hideProject?: boolean }) {
-  const { t } = useTranslation()
+function Card({ task, dragging, hideProject }: { task: ListedTask; dragging?: boolean; hideProject?: boolean }) {
   const projectMap = useProjectMap()
-  const completeTask = useStore((s) => s.completeTask)
   const project = task.projectId ? projectMap.get(task.projectId) : null
   return (
     <div
@@ -408,12 +410,12 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
       className={cx('card flex items-start gap-2.5 px-3 py-2.5 transition-shadow', dragging ? 'rotate-[0.5deg] shadow-[var(--shadow)]' : 'hover:shadow-[var(--shadow)]')}
     >
       {/* the circle ticks off (or reopens) without dragging to Done; it neither starts a drag nor opens the task */}
-      <span className="mt-px flex" onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onKeyDown={stop}>
-        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('status.done')} />
+      <span className="mt-px flex" onKeyDown={stop}>
+        <TickBox task={task} />
       </span>
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[13.5px] leading-snug', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[13.5px] leading-snug wrap-anywhere', isTicked(task) && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject={hideProject} className="mt-1.5" />
       </div>
     </div>
@@ -422,7 +424,8 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
 
 /** A card's drop target: shows a thin line above or below while another card hovers over it. */
 function CardSlot({ task, indicator, children }: { task: Task; indicator: 'before' | 'after' | null; children: React.ReactNode }) {
-  const { setNodeRef } = useDroppable({ id: `card:${task.id}`, data: { status: task.status } })
+  const { t } = useTranslation()
+  const { setNodeRef } = useDroppable({ id: `card:${task.id}`, data: { label: `${t(`status.${task.status}`)}: ${task.title}` } })
   return (
     <div ref={setNodeRef} className="relative">
       {indicator === 'before' && <span className="pointer-events-none absolute -top-[5px] left-1 right-1 h-[2px] rounded-full bg-accent" />}

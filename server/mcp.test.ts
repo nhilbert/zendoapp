@@ -11,7 +11,7 @@ const TOKEN = 'test-token'
 function connect(app: ReturnType<typeof createApp>, token = TOKEN) {
   const transport = new StreamableHTTPClientTransport(new URL('http://127.0.0.1:5174/mcp'), {
     requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: (url, init) => app.request(String(url), init as RequestInit),
+    fetch: async (url, init) => app.request(String(url), init as RequestInit),
   })
   const client = new Client({ name: 'test', version: '1' })
   return { client, ready: client.connect(transport) }

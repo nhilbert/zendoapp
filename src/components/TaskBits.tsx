@@ -2,10 +2,12 @@ import { type CSSProperties, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Clock, Hourglass, Lock, Repeat } from 'lucide-react'
 import type { ISODate, Project, ProjectColor, Task } from '@/domain/types'
-import { compareISO, fmtDate, fmtWeekday, todayISO } from '@/domain/dates'
+import { compareISO, fmtDate, fmtWeekday } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
+import { type ListedTask, isTicked, tick } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, Chip, Input, cx } from './ui'
+import { Button, Checkbox, Chip, DateInput, cx } from './ui'
+import { useToday } from './useNow'
 
 export function useLocale(): string {
   const { i18n } = useTranslation()
@@ -60,10 +62,10 @@ export function fmtEstimate(min: number | undefined, t: (k: 'estimate.15' | 'est
  * High priority of an open task: a short amber bar. Above the title where the row has two lines,
  * `inline` before the title where it has one. Low priority is shown by a muted title (`priorityTone`).
  */
-export function PriorityBar({ task, inline }: { task: Task; inline?: boolean }) {
+export function PriorityBar({ task, inline, className }: { task: Task; inline?: boolean; className?: string | false }) {
   const { t } = useTranslation()
   if (task.priority !== 'high' || task.status === 'done') return null
-  return <span role="img" aria-label={`${t('task.priority')}: ${t('priority.high')}`} title={`${t('task.priority')}: ${t('priority.high')}`} className={cx('rounded-full bg-amber', inline ? 'h-1 w-3 shrink-0' : 'mb-1 block h-1 w-6')} />
+  return <span role="img" aria-label={`${t('task.priority')}: ${t('priority.high')}`} title={`${t('task.priority')}: ${t('priority.high')}`} className={cx('rounded-full bg-amber', inline ? 'h-1 w-3 shrink-0' : 'mb-1 block h-1 w-6', className)} />
 }
 
 export function priorityTone(task: Task): string | false {
@@ -76,7 +78,7 @@ export function priorityTone(task: Task): string | false {
  */
 export function PlannedDateInput({ value, onChange }: { value: string; onChange: (date: string) => void }) {
   const { t } = useTranslation()
-  const today = todayISO()
+  const today = useToday()
   const isToday = value === today
   return (
     <div className="flex items-center gap-2">
@@ -86,11 +88,11 @@ export function PlannedDateInput({ value, onChange }: { value: string; onChange:
         aria-label={t('today.addToDay')}
         title={t('today.addToDay')}
         onClick={() => onChange(isToday ? '' : today)}
-        className={cx('h-7 shrink-0 rounded-full border px-2.5 text-[12px] transition-colors', isToday ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2')}
+        className={cx('touch-size h-7 shrink-0 rounded-full border px-2.5 text-[12px] transition-colors', isToday ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2')}
       >
         {t('common.today')}
       </button>
-      <Input type="date" aria-label={t('task.planned')} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1" />
+      <DateInput aria-label={t('task.planned')} value={value} onChange={onChange} className="min-w-0 flex-1" />
     </div>
   )
 }
@@ -99,7 +101,7 @@ export function PlannedDateInput({ value, onChange }: { value: string; onChange:
 export function useRelDay() {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   return (iso: ISODate): string => {
     const diff = compareISO(iso, today)
     if (diff === 0) return t('common.today')
@@ -115,7 +117,7 @@ export function TaskMeta({ task, hideProject, hidePlanned, className }: { task: 
   const { t } = useTranslation()
   const projects = useProjectMap()
   const rel = useRelDay()
-  const today = todayISO()
+  const today = useToday()
   const project = task.projectId ? projects.get(task.projectId) : null
   const overdue = task.status !== 'done' && task.dueDate && compareISO(task.dueDate, today) < 0
   const dueToday = task.dueDate === today
@@ -160,16 +162,21 @@ export function TaskMeta({ task, hideProject, hidePlanned, className }: { task: 
   )
 }
 
-/** A task in a project's list: tick off, open, and – when offered – make it the next action. */
-export function TaskRow({ task, onMakeNext }: { task: Task; onMakeNext?: () => void }) {
+/** The circle that ticks an action off. The action stays in its place for a moment; tapped again it is open as before. */
+export function TickBox({ task, className }: { task: ListedTask; className?: string }) {
   const { t } = useTranslation()
-  const completeTask = useStore((s) => s.completeTask)
+  return <Checkbox checked={isTicked(task)} onChange={(v) => tick(task.id, v)} label={t('task.tickOff', { title: task.title })} className={className} />
+}
+
+/** A task in a project's list: tick off, open, and – when offered – make it the next action. */
+export function TaskRow({ task, onMakeNext }: { task: ListedTask; onMakeNext?: () => void }) {
+  const { t } = useTranslation()
   const openTask = useUi((s) => s.openTask)
   return (
-    <li className="group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[3px]" />
-      <button type="button" onClick={() => openTask(task.id)} className="min-w-0 flex-1 text-left">
-        <div className={cx('text-[14px]', task.status === 'done' && 'strike')}>{task.title}</div>
+    <li className="touch-row touch-row-top group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
+      <TickBox task={task} className="mt-[3px]" />
+      <button type="button" onClick={() => openTask(task.id)} className="hit min-w-0 flex-1 text-left">
+        <div className={cx('text-[14px] wrap-anywhere', isTicked(task) && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject className="mt-1" />
       </button>
       {onMakeNext && task.status !== 'done' && (

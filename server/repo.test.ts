@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { openDb } from './db.ts'
-import { BadRequest, Repo, validateChanges, validateSnapshot } from './repo.ts'
+import { BadRequest, Repo, rejectInvalid, validateChanges, validateSnapshot } from './repo.ts'
 
 const fresh = () => new Repo(openDb(':memory:'))
 
@@ -34,7 +34,7 @@ describe('Repo', () => {
     const task = { id: 't1', title: 'Send offer', status: 'next', projectId: 'p1', plannedDate: '2026-10-29', notes: [], updatedAt: '2026-10-27T08:00:00.000Z' }
     const seeded = () => {
       const repo = fresh()
-      repo.applyChanges({ upserts: { tasks: [task] } })
+      repo.applyChanges({ upserts: { projects: [{ id: 'p1', name: 'P' }], tasks: [task] } })
       return repo
     }
     const at = (iso: string) => ({ record: task, editedAt: iso })
@@ -137,13 +137,114 @@ describe('Repo', () => {
     expect(() => validateChanges({ deletes: { tasks: [1] } })).toThrow(BadRequest)
     expect(validateChanges({ upserts: { tasks: [{ id: 'x' }] } }).upserts?.tasks).toHaveLength(1)
     expect(() => validateSnapshot({ tasks: 'nope' })).toThrow(BadRequest)
-    expect(validateSnapshot({}).version).toBe(1)
+    expect(() => validateSnapshot({})).toThrow(BadRequest) // would empty the database
+    expect(validateSnapshot({ inbox: [], projects: [], tasks: [], events: [], blocks: [] }).version).toBe(1)
   })
   it('captures inbox items from outside', () => {
     const repo = fresh()
     const item = repo.addInboxItem('  Idea  ')
     expect(item.text).toBe('Idea')
     expect(repo.loadState().inbox).toHaveLength(1)
+  })
+})
+
+describe('records the app could not read', () => {
+  const at = '2026-10-20T08:00:00.000Z'
+  const good = { id: 'a', title: 'fine', projectId: null, status: 'todo', priority: 'normal', notes: [], order: 1, createdAt: at, updatedAt: at }
+  it('are taken out one by one and named; the rest goes on, unknown fields included', () => {
+    const r = rejectInvalid({
+      upserts: { tasks: [{ ...good, later: 1 }, { ...good, id: 'b', status: 'later' }], reviews: [{ id: 'r', kind: 'daily', date: 'today' }] },
+      settingsPatch: { workdayStart: 'early', hidePrivate: true },
+    })
+    expect(r.changes.upserts).toEqual({ tasks: [{ ...good, later: 1 }], reviews: [] })
+    expect(r.changes.settingsPatch).toEqual({ hidePrivate: true })
+    expect(r.completed).toBe(0)
+    expect(r.rejected).toEqual([
+      { collection: 'tasks', id: 'b', fields: ['status'] },
+      { collection: 'reviews', id: 'r', fields: ['date'] },
+      { collection: 'settings', id: 'workdayStart', fields: ['workdayStart'] },
+    ])
+  })
+  it('an import with one is refused as a whole and says which', () => {
+    const snap = { inbox: [], projects: [], tasks: [{ ...good, dueDate: 'soon' }], events: [], blocks: [] }
+    expect(() => validateSnapshot(snap)).toThrow(/tasks "fine" \(dueDate\)/)
+    expect(() => validateSnapshot({ ...snap, tasks: [good, good] })).toThrow(BadRequest)
+    expect(() => validateSnapshot({ ...snap, tasks: [], version: 99 })).toThrow(/newer/)
+  })
+})
+
+describe('links to projects that are gone', () => {
+  const task = (id: string, projectId: string | null, status = 'next') => ({ id, title: id, projectId, status, updatedAt: '2026-10-27T08:00:00.000Z' })
+  it('applyChanges frees tasks and meetings, removes blocks, and reports who deleted the project', () => {
+    const repo = fresh()
+    repo.applyChanges({ upserts: { projects: [{ id: 'p', name: 'P' }], tasks: [task('mine', 'p')] } })
+    // an agent adds something the browser does not know, then the browser deletes the project with what it knows
+    repo.applyChanges({ upserts: { tasks: [task('agent', 'p', 'todo')], events: [{ id: 'e', title: 'Meeting', projectId: 'p' }], blocks: [{ id: 'b', date: '2026-10-28', projectId: 'p', size: 0.5 }] } })
+    const r = repo.applyChanges({ deletes: { projects: ['p'], tasks: ['mine'] } })
+    const s = repo.loadState()
+    expect(s.tasks).toEqual([task('agent', null, 'todo')])
+    expect(s.events[0].projectId).toBeNull()
+    expect(s.blocks).toEqual([])
+    expect(r.adjusted).toBe(3)
+    expect(r.replaced.map((x) => [x.kind, x.collection, x.id, x.from])).toEqual([['detached', 'tasks', 'agent', 'browser'], ['detached', 'events', 'e', 'browser']])
+  })
+  it.each([true, false])('what is left of a deleted project keeps its privacy (private: %s)', (isPrivate) => {
+    const repo = fresh()
+    const later = { tasks: [task('t', 'p', 'todo')], events: [{ id: 'e', title: 'Meeting', date: '2026-10-28', start: '09:00', end: '10:00', kind: 'online', source: 'manual', projectId: 'p' }] }
+    repo.applyChanges({ upserts: { projects: [{ id: 'p', name: 'P', private: isPrivate }], ...later } })
+    repo.applyChanges({ deletes: { projects: ['p'] } })
+    const flags = () => [...repo.loadState().tasks, ...repo.loadState().events].map((r) => [r.projectId, !!r.private])
+    expect(flags()).toEqual([[null, isPrivate], [null, isPrivate]])
+    // the same when an import leaves the project out
+    repo.applyChanges({ upserts: { projects: [{ id: 'p', name: 'P', private: isPrivate }], ...later } })
+    repo.replaceAll({ version: 4, inbox: [], projects: [], blocks: [], reviews: [], settings: null, ...later } as never)
+    expect(flags()).toEqual([[null, isPrivate], [null, isPrivate]])
+  })
+  it('replaceAll does the same', () => {
+    const repo = fresh()
+    const r = repo.replaceAll({ version: 4, inbox: [], projects: [], tasks: [task('t', 'nowhere')], events: [], blocks: [{ id: 'b', date: '2026-10-28', projectId: 'nowhere', size: 0.5 }], reviews: [], settings: null })
+    expect(repo.loadState().tasks[0]).toMatchObject({ projectId: null, status: 'next' })
+    expect(repo.loadState().blocks).toEqual([])
+    expect(r).toMatchObject({ adjusted: 2, replaced: [expect.objectContaining({ kind: 'detached', id: 't' })] })
+  })
+})
+
+describe('settings', () => {
+  it('a patch changes only its keys, null removes one; whole settings from earlier versions still replace', () => {
+    const repo = fresh()
+    repo.applyChanges({ settings: { locale: 'de', workdayStart: '08:00', autoClarify: true } as never })
+    repo.applyChanges({ settingsPatch: { hidePrivate: true, autoClarify: null } })
+    expect(repo.loadState().settings).toEqual({ locale: 'de', workdayStart: '08:00', hidePrivate: true })
+    repo.applyChanges({ settings: { locale: 'en' } as never })
+    expect(repo.loadState().settings).toEqual({ locale: 'en' })
+  })
+})
+
+describe('notes of a day', () => {
+  const base = (record: Record<string, unknown> | null) => ({ record: record as never, editedAt: '2026-10-20T09:00:00.000Z' })
+  const note = (id: string, notes: string) => ({ id, kind: 'daily', date: '2026-10-20', notes, updatedAt: '2026-10-20T09:00:00.000Z' })
+  const FIXED = 'daily:2026-10-20'
+  const notes = (repo: Repo) => repo.loadState().reviews.map((r) => [r.id, r.notes])
+
+  it('begun on both sides are joined; sending the same again repeats nothing', () => {
+    const repo = fresh()
+    repo.applyChanges({ upserts: { reviews: [note(FIXED, 'desk')] } })
+    const change = { upserts: { reviews: [note(FIXED, 'train')] }, bases: { reviews: { [FIXED]: base(null) } } }
+    expect(repo.applyChanges(change).adjusted).toBe(1)
+    repo.applyChanges(change) // the answer got lost, the browser sends again
+    expect(notes(repo)).toEqual([[FIXED, 'desk\n\ntrain']])
+  })
+  it('of browsers that still use random ids are filed under the fixed one, with or without a base', () => {
+    const repo = fresh()
+    repo.applyChanges({ upserts: { reviews: [note('u1', 'one')] }, bases: { reviews: { u1: base(null) } } })
+    expect(notes(repo)).toEqual([[FIXED, 'one']])
+    repo.applyChanges({ upserts: { reviews: [note('u2', 'two')] } })
+    expect(notes(repo)).toEqual([[FIXED, 'one\n\ntwo']])
+    // it goes on editing the record it knows under the random id
+    const known = note('u1', 'one\n\ntwo')
+    const r = repo.applyChanges({ upserts: { reviews: [{ ...known, notes: 'rewritten' }] }, bases: { reviews: { u1: base(known) } } })
+    expect(notes(repo)).toEqual([[FIXED, 'rewritten']])
+    expect(r).toMatchObject({ adjusted: 1, replaced: [] })
   })
 })
 

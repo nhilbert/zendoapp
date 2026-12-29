@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "description": "Zendo – a calm, GTD-inspired todo and planning app that runs on localhost",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "start": "node server/index.ts",
@@ -12,9 +15,13 @@
     "mcp": "node --no-warnings server/mcp-stdio.ts",
     "build": "tsc -b && vite build",
     "typecheck": "tsc -b",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
+    "e2e": "playwright test",
     "calendar:check": "node scripts/check-m365.mjs",
-    "hooks:install": "git config core.hooksPath .githooks"
+    "restore": "node --no-warnings scripts/restore.mjs",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "node -e \"import('./scripts/enable-hooks.mjs').catch(() => {})\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
@@ -35,13 +42,17 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^24.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "tailwindcss": "^4.3.3",
     "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
     "vite": "^8.3.4",
     "vitest": "^5.0.5"
   }

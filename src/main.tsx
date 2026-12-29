@@ -5,6 +5,7 @@ import App from './App'
 import { useStore } from './store/useStore'
 import { changeLocale, detectLocale, setupI18n } from './i18n'
 import { startSync } from './sync/server'
+import { watchBack } from './components/back'
 
 // First run: seed fictional sample data so the prototype can be explored.
 const initial = useStore.getState()
@@ -27,6 +28,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => undefined))
 }
 
+watchBack()
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
