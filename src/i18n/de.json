@@ -443,7 +443,17 @@
     "agentsSince": "verbunden am {{date}} von {{user}}",
     "agentsLastUsed": "zuletzt genutzt {{date}}",
     "agentsDisconnectConfirm": "{{name}} trennen? Der Zugriff endet sofort und muss neu freigegeben werden.",
-    "agentsError": "Verbindungen konnten nicht geladen oder geändert werden ({{error}}). Bitte erneut versuchen; bis dahin bleiben sie unverändert."
+    "agentsError": "Verbindungen konnten nicht geladen oder geändert werden ({{error}}). Bitte erneut versuchen; bis dahin bleiben sie unverändert.",
+    "trmnl": "TRMNL-Displays",
+    "trmnlHint": "Diese Displays holen sich deinen Plan. Trennen beendet den Zugriff sofort; das Plugin entfernst du danach in TRMNL.",
+    "trmnlArmHint": "Beginne hier, bevor du das Plugin in TRMNL installierst. Danach ist eine Installation innerhalb von zehn Minuten möglich.",
+    "trmnlArmButton": "TRMNL verbinden",
+    "trmnlArmedUntil": "Eine Installation ist bis {{date}} möglich.",
+    "trmnlNone": "Kein Display verbunden.",
+    "trmnlUnconfirmed": "von TRMNL noch nicht bestätigt",
+    "trmnlLastFetch": "zuletzt abgerufen {{date}}",
+    "trmnlNeverFetched": "noch nicht abgerufen",
+    "trmnlDisconnectConfirm": "Display mit der Ansicht „{{view}}“ trennen? Es bekommt sofort keine neuen Daten mehr und muss neu installiert werden."
   },
   "weekday": {
     "1": "Mo",
@@ -548,6 +558,8 @@
     "viewSchedule": "Zeitplan heute",
     "viewWeek": "Woche",
     "installTitle": "Welche Ansicht soll dieses TRMNL zeigen?",
+    "installOnlyYou": "Mach nur weiter, wenn du die Installation gerade selbst in TRMNL gestartet hast: Das Display bekommt danach deinen Plan. Wenn nicht, schließe diese Seite.",
+    "notStarted": "Hier geht es nur weiter, wenn du die Verbindung in Zendo begonnen hast: Einstellungen → TRMNL-Displays → „TRMNL verbinden“, dann diese Seite neu laden. Hast du in TRMNL gerade nichts installiert, schließe diese Seite.",
     "installHint": "Private Projekte, Aufgaben und Termine zeigt das Display wie die App: Ist „Private ausblenden“ an, fehlen sie, und private Termine erscheinen nur als „Belegt“. Die Ansicht lässt sich später in TRMNL unter „Configure“ ändern.",
     "installFailed": "TRMNL hat die Installation nicht angenommen. Starte sie in TRMNL bitte noch einmal.",
     "expired": "Die Anfrage ist abgelaufen. Starte die Installation in TRMNL bitte noch einmal.",

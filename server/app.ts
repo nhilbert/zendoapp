@@ -20,6 +20,8 @@ export interface AppOptions {
   oauth?: { routes: Hono; admin: Hono }
   /** TRMNL display plugin (server/trmnl.ts), mounted at /trmnl; it checks TRMNL's bearer token or the login itself. */
   trmnl?: Hono
+  /** Settings → TRMNL displays, under /api/trmnl. */
+  trmnlAdmin?: Hono
   /** Directory with the built client (dist). When set, the server serves the UI too. */
   staticDir?: string
   /** Public address when hosted behind a reverse proxy (ZENDO_PUBLIC_URL); its host and origin pass the guard. */
@@ -47,7 +49,7 @@ export const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, staticDir, publicUrl, access }: AppOptions): Hono {
+export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, trmnlAdmin, staticDir, publicUrl, access }: AppOptions): Hono {
   const app = new Hono()
 
   app.use('*', async (c, next) => {
@@ -99,6 +101,7 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
   if (calendar) app.route('/api/calendar', calendar)
   if (ai) app.route('/api/ai', ai)
   if (oauth) app.route('/api/mcp', oauth.admin)
+  if (trmnlAdmin) app.route('/api/trmnl', trmnlAdmin)
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))
   if (mcp) app.route('/mcp', mcp)
   if (oauth) app.route('/', oauth.routes)

@@ -443,7 +443,17 @@
     "agentsSince": "connected {{date}} by {{user}}",
     "agentsLastUsed": "last used {{date}}",
     "agentsDisconnectConfirm": "Disconnect {{name}}? It loses access immediately and has to be approved again.",
-    "agentsError": "Could not load or change the connections ({{error}}). Try again; until then they stay as they were."
+    "agentsError": "Could not load or change the connections ({{error}}). Try again; until then they stay as they were.",
+    "trmnl": "TRMNL displays",
+    "trmnlHint": "These displays fetch your plan. Disconnecting one stops its access at once; remove the plugin in TRMNL afterwards.",
+    "trmnlArmHint": "Start here before you install the plugin in TRMNL. One installation is then possible within ten minutes.",
+    "trmnlArmButton": "Connect a TRMNL",
+    "trmnlArmedUntil": "One installation is possible until {{date}}.",
+    "trmnlNone": "No display connected.",
+    "trmnlUnconfirmed": "not confirmed by TRMNL yet",
+    "trmnlLastFetch": "last fetched {{date}}",
+    "trmnlNeverFetched": "not fetched yet",
+    "trmnlDisconnectConfirm": "Disconnect the display showing “{{view}}”? It gets no new data from now on and has to be installed again."
   },
   "weekday": {
     "1": "Mon",
@@ -548,6 +558,8 @@
     "viewSchedule": "Today's schedule",
     "viewWeek": "Week",
     "installTitle": "Which view should this TRMNL show?",
+    "installOnlyYou": "Continue only if you have just started this installation in TRMNL yourself: the display will then receive your plan. If not, close this page.",
+    "notStarted": "This continues only after you have started the connection in Zendo: Settings → TRMNL displays → “Connect a TRMNL”, then reload this page. If you are not installing anything in TRMNL right now, close this page.",
     "installHint": "The display shows private projects, tasks and appointments as the app does: while “hide private” is on they are left out, and private appointments appear only as “Busy”. You can change the view later in TRMNL under “Configure”.",
     "installFailed": "TRMNL did not accept the installation. Please start it again in TRMNL.",
     "expired": "This request has expired. Please start the installation again in TRMNL.",

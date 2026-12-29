@@ -12,6 +12,7 @@ import { useSync } from '@/store/useSync'
 import { PRE_SYNC_BACKUP } from '@/sync/server'
 import { useLocale } from '@/components/TaskBits'
 import { AgentConnections } from '@/components/AgentConnections'
+import { TrmnlConnections } from '@/components/TrmnlConnections'
 import { Button, Checkbox, Field, Input, Kbd, PageHeader, SectionLabel, Segmented, Select, cx } from '@/components/ui'
 
 export default function SettingsPage() {
@@ -264,6 +265,7 @@ export default function SettingsPage() {
         </section>
 
         <AgentConnections />
+        <TrmnlConnections />
 
         <section>
           <SectionLabel>{t('settings.ai')}</SectionLabel>

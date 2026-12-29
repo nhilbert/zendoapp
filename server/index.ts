@@ -100,7 +100,7 @@ const hasUi = existsSync(path.join(DIST, 'index.html'))
 // Hosted, the API answers only the users the login proxy lets in (ZENDO_OAUTH_USERS), plus inbox captures with the token.
 const USER_HEADER = process.env.ZENDO_OAUTH_USER_HEADER?.trim().toLowerCase() || 'x-auth-request-email'
 const access = PUBLIC_URL ? { users: OAUTH_USERS.map((u) => u.toLowerCase()), userHeader: USER_HEADER, captureToken: process.env.ZENDO_CAPTURE_TOKEN?.trim() || undefined, proxySecret: PROXY_SECRET } : undefined
-const app = createApp({ repo, backups, calendar: calendar.routes, ai: aiRoutes(repo, ai), mcp, oauth: oauth && { routes: oauth.routes(), admin: oauth.adminRoutes() }, trmnl: trmnl?.routes(), staticDir: hasUi ? DIST : undefined, publicUrl: PUBLIC_URL, access })
+const app = createApp({ repo, backups, calendar: calendar.routes, ai: aiRoutes(repo, ai), mcp, oauth: oauth && { routes: oauth.routes(), admin: oauth.adminRoutes() }, trmnl: trmnl?.routes(), trmnlAdmin: trmnl?.adminRoutes(), staticDir: hasUi ? DIST : undefined, publicUrl: PUBLIC_URL, access })
 
 const server = serve({ fetch: app.fetch, hostname: HOST, port: PORT }, () => {
   console.log(`Zendo server on http://${HOST}:${PORT}${PUBLIC_URL ? ` (public ${PUBLIC_URL.origin})` : ''} · database ${DB_FILE}${backup ? ` · backup ${backup}` : ''}`)
