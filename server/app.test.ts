@@ -12,6 +12,12 @@ const json = async <T,>(res: Response) => (await res.json()) as T
 
 describe('API', () => {
   const app = createApp({ repo: new Repo(openDb(':memory:')) })
+  it('answers under every spelling of this machine', async () => {
+    for (const host of ['127.0.0.1:5174', 'localhost:5174', '[::1]:5174', '[::1]']) expect((await app.request('/api/state', { headers: { ...H, host, origin: `http://${host}` } })).status, host).toBe(200)
+    for (const host of ['[::2]:5174', '[::1].evil.example', '::1']) expect((await app.request('/api/state', { headers: { ...H, host } })).status, host).toBe(403)
+    expect((await app.request('/api/state', { headers: { ...H, origin: 'http://[::1].evil.example' } })).status).toBe(403)
+  })
+
   it('rejects requests without the Zendo header or from foreign origins', async () => {
     expect((await app.request('/api/state', { headers: { host: '127.0.0.1:5174' } })).status).toBe(403)
     expect((await app.request('/api/state', { headers: { ...H, origin: 'https://evil.example' } })).status).toBe(403)

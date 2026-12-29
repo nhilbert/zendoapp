@@ -26,9 +26,9 @@ export function fromProxy(headers: Headers, secret?: string): boolean {
 export function isTrusted(headers: Headers, url: string, publicUrl?: URL): boolean {
   const hostHeader = headers.get('host') ?? new URL(url).host
   const host = hostHeader.replace(/:\d+$/, '')
-  if (host !== '127.0.0.1' && host !== 'localhost' && host !== publicUrl?.hostname) return false
+  if (host !== '127.0.0.1' && host !== 'localhost' && host !== '[::1]' && host !== publicUrl?.hostname) return false
   const origin = headers.get('origin')
-  if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) && origin !== publicUrl?.origin) return false
+  if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(origin) && origin !== publicUrl?.origin) return false
   return headers.get('x-zendo') === '1'
 }
 
