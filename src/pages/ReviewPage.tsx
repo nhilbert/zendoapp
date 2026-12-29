@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -8,7 +7,8 @@ import { blocksOn, eventsOn, isOpen, overdueTasks, plannedVsActual, projectsWith
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, IconButton, PageHeader, SectionLabel, Segmented, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
+import { Journal } from '@/components/Journal'
 import { ProjectChip, ProjectDot, TaskMeta, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
 
 type Mode = 'daily' | 'weekly'
@@ -59,58 +59,6 @@ function Nav({ label, onPrev, onNext, onToday }: { label: string; onPrev: () => 
           <ChevronRight size={16} />
         </IconButton>
       </div>
-    </div>
-  )
-}
-
-function Journal({ kind, date }: { kind: Mode; date: string }) {
-  const { t } = useTranslation()
-  const review = useStore((s) => s.reviews.find((r) => r.kind === kind && r.date === date))
-  const saveReview = useStore((s) => s.saveReview)
-  const [value, setValue] = useState(review?.notes ?? '')
-  const latest = useRef(value)
-  const typing = useRef(false)
-  const edit = (v: string) => {
-    latest.current = v
-    setValue(v)
-  }
-  // only persist real changes – visiting a day must not create an empty review
-  const persist = (v: string) => {
-    const stored = useStore.getState().reviews.find((r) => r.kind === kind && r.date === date)?.notes ?? ''
-    if (v !== stored) saveReview(kind, date, v)
-  }
-  // Another day, or a change from elsewhere while not typing here.
-  useEffect(() => edit(review?.notes ?? ''), [kind, date]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!typing.current) edit(review?.notes ?? '')
-  }, [review?.notes])
-  // Saved shortly after typing stops, and when the day, the page or the tab is left – not only on blur.
-  useEffect(() => {
-    const timer = window.setTimeout(() => persist(value), 800)
-    return () => window.clearTimeout(timer)
-  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const onHide = () => persist(latest.current)
-    window.addEventListener('pagehide', onHide)
-    return () => {
-      window.removeEventListener('pagehide', onHide)
-      persist(latest.current)
-    }
-  }, [kind, date]) // eslint-disable-line react-hooks/exhaustive-deps
-  return (
-    <div>
-      <SectionLabel>{t('review.journal')}</SectionLabel>
-      <Textarea
-        value={value}
-        onChange={(e) => edit(e.target.value)}
-        onFocus={() => (typing.current = true)}
-        onBlur={() => {
-          typing.current = false
-          persist(value)
-        }}
-        placeholder={kind === 'daily' ? t('review.journalDaily') : t('review.journalWeekly')}
-        className="min-h-[120px]"
-      />
     </div>
   )
 }
@@ -226,7 +174,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
         )}
       </div>
 
-      <Journal kind="daily" date={date} />
+      <Journal kind="daily" date={date} label={t('review.journal')} placeholder={t('review.journalDaily')} className="min-h-[120px]" />
       {missing.length > 0 && (
         <p className="text-[12px] text-amber">
           {t('review.noNextAction')}: {missing.map((p) => p.name).join(', ')}
@@ -331,7 +279,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
         )}
       </div>
 
-      <Journal kind="weekly" date={monday} />
+      <Journal kind="weekly" date={monday} label={t('review.journal')} placeholder={t('review.journalWeekly')} className="min-h-[120px]" />
     </div>
   )
 }

@@ -11,8 +11,9 @@ import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, Swipeable, collision, useDndSensors } from '@/components/dnd'
-import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, Textarea, cx, useIsPhone, useLocalState } from '@/components/ui'
+import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { Journal } from '@/components/Journal'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
 
@@ -37,10 +38,8 @@ export default function TodayPage() {
   const events = useVisibleEvents()
   const blocks = useVisibleBlocks()
   const settings = safeTimes(useStore((s) => s.settings))
-  const reviews = useStore((s) => s.reviews)
   const scheduleTask = useStore((s) => s.scheduleTask)
   const rescheduleTasks = useStore((s) => s.rescheduleTasks)
-  const saveReview = useStore((s) => s.saveReview)
   // Folded per device, so the plan isn't followed by work that isn't meant for today.
   const [candidatesFolded, setCandidatesFolded] = useLocalState('zendo.today.candidatesFolded', '')
   const openTask = useUi((s) => s.openTask)
@@ -61,9 +60,6 @@ export default function TodayPage() {
   const cands = candidatesForDay(date, tasks, blocks, projects, new Set(leftovers.map((x) => x.id)))
   // All tasks count here: a hidden private next action is still the project's next action.
   const missingNext = projectsWithoutNextAction(projects, allTasks)
-  const dayReview = reviews.find((r) => r.kind === 'daily' && r.date === date)
-  const [notes, setNotes] = useState(dayReview?.notes ?? '')
-  useEffect(() => setNotes(dayReview?.notes ?? ''), [date, dayReview?.notes])
 
   // Timeline range: working hours, widened to include everything scheduled.
   const { gridStart, gridEnd } = useMemo(() => {
@@ -117,9 +113,6 @@ export default function TodayPage() {
   const activeTask = activeId ? tasks.find((x) => x.id === activeId) : undefined
 
   const title = fmtDate(date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
-  const saveNotes = () => {
-    if (notes !== (dayReview?.notes ?? '')) saveReview('daily', date, notes)
-  }
 
   const capacityLine = t('today.capacity', {
     meetings: fmtHours(cap.meetingMinutes, locale),
@@ -307,10 +300,7 @@ export default function TodayPage() {
               </div>
             )}
 
-            <div>
-              <SectionLabel>{t('today.notes')}</SectionLabel>
-              <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} onBlur={saveNotes} placeholder={t('today.notesPlaceholder')} className="min-h-[96px]" />
-            </div>
+            <Journal kind="daily" date={date} label={t('today.notes')} placeholder={t('today.notesPlaceholder')} className="min-h-[96px]" />
           </aside>
         </div>
         <DragOverlay dropAnimation={null}>{activeTask ? <PlanRow task={activeTask} overlay /> : null}</DragOverlay>
