@@ -20,7 +20,8 @@
     "e2e": "playwright test",
     "calendar:check": "node scripts/check-m365.mjs",
     "restore": "node --no-warnings scripts/restore.mjs",
-    "hooks:install": "git config core.hooksPath .githooks"
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "node -e \"import('./scripts/enable-hooks.mjs').catch(() => {})\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
