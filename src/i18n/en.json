@@ -492,6 +492,7 @@
     "project": "Private project",
     "hidden": "Private hidden",
     "visible": "Private visible",
+    "hiddenNext": "A private next action is hidden.",
     "privateEvent": "Private appointment"
   },
   "sync": {
@@ -525,11 +526,22 @@
     "restore": "Restore",
     "fine": "Fine",
     "keptDeletedHere": "Deleted in this browser, changed elsewhere meanwhile – so it was kept.",
+    "replacedPrivate": "Details appear here once private items are visible.",
     "keptDeletedThere": "Deleted elsewhere, changed in this browser – so it was kept.",
     "deleteAnyway": "Delete anyway",
     "fieldText": "Text",
     "fieldSize": "Size",
     "fieldNote": "Note"
+  },
+  "dnd": {
+    "role": "movable",
+    "instructions": "To move it, press Space, use the arrow keys, press Space to drop or Escape to cancel.",
+    "picked": "Picked up {{item}}.",
+    "over": "{{item}} over “{{target}}”.",
+    "overNothing": "{{item}} over no target.",
+    "dropped": "{{item}} dropped on “{{target}}”.",
+    "droppedNothing": "{{item}} released, nothing moved.",
+    "cancelled": "Moving cancelled: {{item}}."
   },
   "focus": {
     "label": "Focus",

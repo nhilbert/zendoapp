@@ -168,7 +168,7 @@ Checklist after deploying:
 | `ZENDO_ALLOW_INSECURE` | off | `1`: start although the server is reachable from outside and the setup is incomplete. Closed test networks only. |
 | `ZENDO_OAUTH_REDIRECTS` | – | Extra redirect URIs clients may register, comma-separated. Claude's callbacks and loopback are always allowed. |
 | `ZENDO_MCP_TOKEN` | – | Static bearer token for `/mcp`; works with or without OAuth. Hosted at least 32 characters. |
-| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments show as "private". Applies to all connections, over HTTP and stdio. |
+| `ZENDO_MCP_HIDE_PRIVATE` | off | `1`: private projects, their tasks and blocks and private tasks are invisible to the agent and cannot be changed by it; private appointments (flagged, or of a private project) show as "private" with their time only. Applies to all connections, over HTTP and stdio. |
 | `ZENDO_PUBLIC_URL` | – | Public origin; becomes the OAuth issuer and the resource `…/mcp`. Must be exactly the URL entered in Claude. |
 | `ZENDO_ENV_FILE` | `.env` next to the program | Another file to read the variables from; set to nothing: none (used by the tests). |
 | `TZ` | system (UTC in the container) | Local date used for "today". Set `Europe/Berlin`. |
@@ -244,7 +244,7 @@ The tools share their rules with the app (`src/domain/taskRules.ts`, `src/domain
 - Completing a recurring task creates the next occurrence with shifted dates; reopening removes it again.
 - No new tasks in, and no moving tasks into, archived projects.
 - Blocks only for `active` projects; sizes ¼, ½, ¾ or 1 day.
-- Project names are unique among current projects (archived ones may repeat a name).
+- Project names are unique among current projects (archived ones may repeat a name). With `ZENDO_MCP_HIDE_PRIVATE=1` hidden projects count too; the answer then only says that the name cannot be used.
 - Capacity and "overplanned" are computed exactly as in Week and Today.
 
 The server also sends the agent short instructions on connect: capture uncertain items into the inbox rather than creating tasks, read the plan before changing it, prefer small reversible changes and report them.
