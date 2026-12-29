@@ -18,6 +18,7 @@ RUN npm ci --omit=dev && npm cache clean --force && mkdir -p /data && chown node
 COPY --from=build /app/dist ./dist
 COPY server ./server
 COPY src ./src
+COPY scripts/restore.mjs ./scripts/restore.mjs
 USER node
 EXPOSE 5174
 HEALTHCHECK --interval=1m --timeout=5s --start-period=20s \

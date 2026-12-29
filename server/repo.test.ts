@@ -137,7 +137,8 @@ describe('Repo', () => {
     expect(() => validateChanges({ deletes: { tasks: [1] } })).toThrow(BadRequest)
     expect(validateChanges({ upserts: { tasks: [{ id: 'x' }] } }).upserts?.tasks).toHaveLength(1)
     expect(() => validateSnapshot({ tasks: 'nope' })).toThrow(BadRequest)
-    expect(validateSnapshot({}).version).toBe(1)
+    expect(() => validateSnapshot({})).toThrow(BadRequest) // would empty the database
+    expect(validateSnapshot({ inbox: [], projects: [], tasks: [], events: [], blocks: [] }).version).toBe(1)
   })
   it('captures inbox items from outside', () => {
     const repo = fresh()

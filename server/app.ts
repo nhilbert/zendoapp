@@ -3,11 +3,14 @@ import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { BadRequest, type Repo, validateChanges, validateSnapshot } from './repo.ts'
+import type { Backups } from './backup.ts'
 import { type Access, guard } from './guard.ts'
 import { STORE_VERSION } from '../src/domain/migrations.ts'
 
 export interface AppOptions {
   repo: Repo
+  /** Copies of the database (server/backup.ts); without them (tests, memory) nothing is copied. */
+  backups?: Pick<Backups, 'before' | 'status'>
   calendar?: Hono
   ai?: Hono
   /** MCP endpoint for AI agents (server/mcp.ts), mounted at /mcp; it checks its own bearer token. */
@@ -43,7 +46,7 @@ export const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-export function createApp({ repo, calendar, ai, mcp, oauth, trmnl, staticDir, publicUrl, access }: AppOptions): Hono {
+export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, staticDir, publicUrl, access }: AppOptions): Hono {
   const app = new Hono()
 
   app.use('*', async (c, next) => {
@@ -67,7 +70,16 @@ export function createApp({ repo, calendar, ai, mcp, oauth, trmnl, staticDir, pu
 
   app.get('/api/state', (c) => c.json({ ...repo.loadState(), initialized: repo.isInitialized(), changedAt: repo.changedAt() }))
   app.put('/api/state', async (c) => {
-    repo.replaceAll(validateSnapshot(await c.req.json()))
+    const snapshot = validateSnapshot(await c.req.json())
+    if (repo.isInitialized()) {
+      try {
+        backups?.before('replace')
+      } catch (err) {
+        console.error('No copy before replacing the data, nothing was replaced:', err)
+        return c.json({ error: 'backup_failed' }, 500)
+      }
+    }
+    repo.replaceAll(snapshot)
     return c.json({ ok: true, changedAt: repo.changedAt() })
   })
   app.post('/api/changes', async (c) => {
@@ -79,6 +91,8 @@ export function createApp({ repo, calendar, ai, mcp, oauth, trmnl, staticDir, pu
     if (typeof body.text !== 'string' || !body.text.trim()) throw new BadRequest('text required')
     return c.json({ ok: true, item: repo.addInboxItem(body.text) }, 201)
   })
+
+  app.get('/api/backup', (c) => (backups ? c.json(backups.status()) : c.json({ error: 'not_found' }, 404)))
 
   if (calendar) app.route('/api/calendar', calendar)
   if (ai) app.route('/api/ai', ai)

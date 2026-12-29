@@ -94,9 +94,13 @@ export function validateSnapshot(body: unknown): Snapshot {
   if (!body || typeof body !== 'object') throw new BadRequest('body must be an object')
   const b = body as Partial<Snapshot>
   for (const col of COLLECTIONS) {
-    if (!isRecordArray(b[col] ?? [])) throw new BadRequest(`${col} must be records with ids`)
+    // This replaces everything: a missing list must not read as an empty one. Exports from before reviews existed lack them.
+    const records = b[col] ?? (col === 'reviews' ? [] : undefined)
+    if (!isRecordArray(records)) throw new BadRequest(`${col} must be records with ids`)
+    if (new Set(records.map((r) => r.id)).size !== records.length) throw new BadRequest(`${col} holds the same id twice`)
   }
   if (b.version !== undefined && typeof b.version !== 'number') throw new BadRequest('version must be a number')
+  if ((b.version ?? 1) > STORE_VERSION) throw new BadRequest(`version ${b.version} is newer than this Zendo (${STORE_VERSION})`)
   return {
     version: b.version ?? 1,
     inbox: b.inbox ?? [],
