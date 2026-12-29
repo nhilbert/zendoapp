@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft, Sparkles, Trash2 } from 'lucide-react'
@@ -10,7 +10,7 @@ import { isValidEventTimes } from '@/components/EventDialog'
 import { nextActionOf } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useHidePrivate, useVisibleProjects } from '@/store/visible'
-import { Button, Checkbox, DateInput, Empty, Field, Input, Segmented, Select, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, DateInput, Empty, Field, Input, Segmented, Select, Textarea, cx, dialogOpen } from '@/components/ui'
 import { PlannedDateInput, fmtEstimate } from '@/components/TaskBits'
 import { aiErrorText } from '@/ai/errors'
 import { NoAiKey, suggestClarification, type ClarifySuggestion } from '@/ai'
@@ -269,9 +269,10 @@ export default function ClarifyPage() {
   }, [awaiting, key, step, proposed]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard: 1–5 choose, 6 trash, a auto, Enter takes the proposal (step 1); Escape goes back (step 2).
-  useEffect(() => {
+  // Before the paint: a key pressed right after a proposal shows up already means that proposal.
+  useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || dialogOpen()) return
       if (step === 'form') {
         // Escape goes back even while typing in a field.
         if (e.key === 'Escape') setStep('kind')
@@ -541,7 +542,7 @@ export default function ClarifyPage() {
             <span className="text-[13px] font-medium">{ai.status === 'done' ? t('clarify.aiSuggests', { kind: t(`clarify.kinds.${kind}`) }) : t(`clarify.kinds.${kind}`)}</span>
           </div>
           {ai.status === 'done' && ai.message && <p className="mt-2 text-[12px] leading-relaxed text-ink-3">{ai.message}</p>}
-          <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-[14px] leading-relaxed text-ink-2">{item.text}</p>
+          <p className="mt-3 line-clamp-3 whitespace-pre-wrap wrap-anywhere text-[14px] leading-relaxed text-ink-2">{item.text}</p>
           {related && <p className="fade-in mt-4 text-[13px] text-ink">{t(`clarify.related.${related.relation}`, { title: related.title })}</p>}
 
           <form

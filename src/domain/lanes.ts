@@ -56,3 +56,37 @@ export function layoutWithEdge<T extends { start: number; end: number }>(items: 
   flush(cluster)
   return out
 }
+
+type Placed<T> = { item: T; left: number; width: number }
+
+/** Where tasks begin when nothing asks for another share; one meeting beside tasks ends there. */
+const MEETINGS = 0.38
+
+/**
+ * A day of meetings (left) and tasks (right) as shares of the width. Meetings no task overlaps get all of it;
+ * where the two meet, the line between them moves with how many lie side by side on each side.
+ */
+export function layoutDay<M extends { start: number; end: number }, T extends { start: number; end: number }>(meetings: M[], tasks: T[], atEdge: (meeting: M) => boolean): { meetings: Placed<M>[]; tasks: Placed<T>[] } {
+  const out = { meetings: [] as Placed<M>[], tasks: [] as Placed<T>[] }
+  let ms: M[] = []
+  let ts: T[] = []
+  const flush = () => {
+    const across = (items: { start: number; end: number }[]) => Math.max(0, ...layoutLanes(items).map((x) => x.of))
+    const [m, n] = [across(ms.filter((x) => !atEdge(x))) || 1, across(ts)]
+    const line = !ts.length ? 1 : m === 1 && n < 3 ? MEETINGS : Math.min(0.6, Math.max(0.3, m / (m + n)))
+    for (const x of layoutWithEdge(ms, atEdge)) out.meetings.push({ item: x.item, left: x.left * line, width: x.width * line })
+    const from = ms.length ? line : MEETINGS
+    for (const { item, lane, of } of layoutLanes(ts)) out.tasks.push({ item, left: from + (lane / of) * (1 - from), width: (1 - from) / of })
+    ms = []
+    ts = []
+  }
+  const all = [...meetings.map((x) => ({ x, put: () => ms.push(x) })), ...tasks.map((x) => ({ x, put: () => ts.push(x) }))].sort((a, b) => a.x.start - b.x.start)
+  let end = -Infinity
+  for (const { x, put } of all) {
+    if (x.start >= end) flush()
+    put()
+    end = Math.max(end, x.end)
+  }
+  flush()
+  return out
+}

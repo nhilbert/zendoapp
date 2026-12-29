@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useEffect, useState } from 'react'
+import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { isPlausibleDay } from '@/domain/dates'
 
@@ -234,7 +234,59 @@ export function Segmented<T extends string>({
   )
 }
 
-export function Modal({ open, onClose, children, width = 'max-w-lg', top = 'pt-4 md:pt-[12vh]' }: { open: boolean; onClose: () => void; children: ReactNode; width?: string; top?: string }) {
+/** The dialogs that are open, the one on top last. */
+const dialogs: { panel: HTMLElement; covers: boolean }[] = []
+
+/** Keys of the page behind stay quiet while a dialog is open. */
+export const dialogOpen = (): boolean => dialogs.length > 0
+/** One in the middle of the screen: nothing else opens before it is closed. */
+export const modalOpen = (): boolean => dialogs.some((d) => d.covers)
+
+const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),summary,[tabindex]:not([tabindex="-1"])'
+
+/**
+ * The panel of a dialog: takes the focus when it opens (unless a field in it already did), keeps it while Tab is
+ * pressed and gives it back to where it was. `label` names it for screen readers.
+ */
+function DialogPanel({ label, covers, className, children, as: Tag = 'div' }: { label: string; covers: boolean; className: string; children: ReactNode; as?: 'div' | 'aside' }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // read before the first field of the dialog focuses itself
+  const [before] = useState(() => document.activeElement as HTMLElement | null)
+  useEffect(() => {
+    const panel = ref.current!
+    const own = { panel, covers }
+    dialogs.push(own)
+    if (!panel.contains(document.activeElement)) panel.focus({ preventScroll: true })
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || dialogs.at(-1) !== own) return
+      const all = [...panel.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0)
+      const at = document.activeElement
+      const [first, last] = [all[0] ?? panel, all.at(-1) ?? panel]
+      const leaving = !panel.contains(at) || at === (e.shiftKey ? first : last) || (e.shiftKey && at === panel)
+      if (!leaving) return
+      e.preventDefault()
+      ;(e.shiftKey ? last : first).focus()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      dialogs.splice(dialogs.indexOf(own), 1)
+      // not when the focus has moved on by itself
+      if (before?.isConnected && document.activeElement === document.body) before.focus({ preventScroll: true })
+    }
+  }, [before, covers])
+  // A control that had the focus can go away while the dialog is open (the next step of a question).
+  useEffect(() => {
+    if (dialogs.at(-1)?.panel === ref.current && document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
+  })
+  return (
+    <Tag ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={cx('outline-none', className)} onMouseDown={(e) => e.stopPropagation()}>
+      {children}
+    </Tag>
+  )
+}
+
+export function Modal({ open, onClose, label, children, width = 'max-w-lg', top = 'pt-4 md:pt-[12vh]' }: { open: boolean; onClose: () => void; label: string; children: ReactNode; width?: string; top?: string }) {
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
@@ -246,23 +298,25 @@ export function Modal({ open, onClose, children, width = 'max-w-lg', top = 'pt-4
   if (!open) return null
   return (
     <div className={cx('fixed inset-0 z-50 flex items-start justify-center bg-ink/15 px-4 backdrop-blur-[2px]', top)} onMouseDown={onClose}>
-      <div className={cx('card fade-in max-h-[calc(100dvh-2rem)] w-full overflow-y-auto p-5 shadow-[var(--shadow)]', width)} onMouseDown={(e) => e.stopPropagation()}>
+      <DialogPanel label={label} covers className={cx('card fade-in max-h-[calc(100dvh-2rem)] w-full overflow-y-auto p-5 shadow-[var(--shadow)]', width)}>
         {children}
-      </div>
+      </DialogPanel>
     </div>
   )
 }
 
-export function Drawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
+export function Drawer({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
   if (!open) return null
   return (
     <div className="fixed inset-0 z-40" onMouseDown={onClose}>
-      <aside
+      <DialogPanel
+        label={label}
+        covers={false}
+        as="aside"
         className="fade-in absolute inset-y-0 right-0 w-full overflow-y-auto border-l border-line bg-surface p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow)] md:w-[440px] md:p-6"
-        onMouseDown={(e) => e.stopPropagation()}
       >
         {children}
-      </aside>
+      </DialogPanel>
     </div>
   )
 }
@@ -288,6 +342,19 @@ export function useLocalState(key: string, initial: string): [string, (value: st
     }
   }
   return [value, set]
+}
+
+/**
+ * Removes a row of a list and moves the focus to the same button of the next row, or of the one before at the
+ * end, so that the keyboard can go on from there. The last row leaves it to "Undo" (AppShell).
+ */
+export function removeRow(button: HTMLElement, remove: () => void): void {
+  const row = button.closest('[data-row],li')
+  const near = row?.nextElementSibling ?? row?.previousElementSibling
+  const name = button.getAttribute('aria-label')
+  const same = [...(near?.querySelectorAll('button') ?? [])].find((b) => b.getAttribute('aria-label') === name)
+  remove()
+  same?.focus({ preventScroll: true })
 }
 
 /** True while the media query matches (e.g. useMediaQuery('(max-width: 767px)') for phones). */

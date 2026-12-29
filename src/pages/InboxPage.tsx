@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ArrowRight, X } from 'lucide-react'
 import { useStore } from '@/store/useStore'
-import { Button, Empty, IconButton, PageHeader } from '@/components/ui'
+import { Button, Empty, IconButton, PageHeader, removeRow } from '@/components/ui'
 import { useLocale } from '@/components/TaskBits'
 
 export default function InboxPage() {
@@ -82,7 +82,7 @@ export default function InboxPage() {
                     type="button"
                     onClick={() => setEditing(item.id)}
                     title={t('inbox.editHint')}
-                    className="w-full whitespace-pre-wrap text-left text-[15px] leading-relaxed"
+                    className="w-full whitespace-pre-wrap text-left wrap-anywhere text-[15px] leading-relaxed"
                   >
                     {item.text}
                   </button>
@@ -93,7 +93,7 @@ export default function InboxPage() {
                 <IconButton label={t('nav.clarify')} onClick={() => navigate(`/clarify?id=${item.id}`)}>
                   <ArrowRight size={15} />
                 </IconButton>
-                <IconButton label={t('common.delete')} onClick={() => removeInboxItem(item.id)}>
+                <IconButton label={t('common.delete')} onClick={(e) => removeRow(e.currentTarget, () => removeInboxItem(item.id))}>
                   <X size={15} />
                 </IconButton>
               </div>

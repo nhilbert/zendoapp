@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChecks, MoreHorizontal, Plus, Settings, Sun } from 'lucide-react'
@@ -29,6 +29,18 @@ export default function MobileNav() {
   const openReplaced = useUi((s) => s.openReplaced)
   const [moreOpen, setMoreOpen] = useState(false)
   useEffect(() => setMoreOpen(false), [location.pathname])
+  // The bar grows with the lines above its buttons; the page and the sheet leave that much room.
+  const bar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const root = document.documentElement
+    const observer = new ResizeObserver(() => root.style.setProperty('--bottom-bar', `${bar.current?.offsetHeight ?? 0}px`))
+    observer.observe(bar.current!)
+    return () => {
+      observer.disconnect()
+      root.style.removeProperty('--bottom-bar')
+    }
+  }, [])
+  const undoShown = useStore((s) => !!s.lastDeletion)
   const inMore = MORE.some((m) => location.pathname.startsWith(m.to))
 
   const tab = (isActive: boolean) =>
@@ -39,7 +51,10 @@ export default function MobileNav() {
       {moreOpen && (
         <div className="fixed inset-0 z-40 bg-ink/15 backdrop-blur-[2px] md:hidden" onClick={() => setMoreOpen(false)}>
           <div
-            className="fade-in absolute inset-x-0 bottom-0 rounded-t-2xl border-t border-line bg-surface px-4 pt-3 pb-[calc(5.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow)]"
+            className={cx(
+              'fade-in absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 pt-3 shadow-[var(--shadow)]',
+              undoShown ? 'pb-[calc(var(--bottom-bar)+3.75rem)]' : 'pb-[calc(var(--bottom-bar)+1rem)]',
+            )}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-2" />
@@ -67,7 +82,7 @@ export default function MobileNav() {
           </div>
         </div>
       )}
-      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      <div ref={bar} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <UndoLine className="absolute inset-x-4 bottom-full mb-2 rounded-full border border-line bg-surface px-4 py-2" />
         <SyncNotice troubleOnly className="border-b border-line px-4 py-1.5" />
         <nav className="flex">

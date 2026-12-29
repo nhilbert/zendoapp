@@ -76,9 +76,16 @@ describe('comparing two sides', () => {
   const a = empty({ tasks: [{ id: '1', title: 'both' }, { id: '2', title: 'here' }, { id: '3', title: 'secret', private: true }], projects: [{ id: 'p', name: 'P', updatedAt: '2026-10-02T00:00:00.000Z', createdAt: '2026-10-01T00:00:00.000Z' }] })
   const b = empty({ tasks: [{ id: '1', title: 'both, edited' }], inbox: [{ id: '4', text: 'there' }], projects: a.projects })
   it('names what differs', () => {
-    expect(compareSides(a, b)).toEqual({ onlyBrowser: { titles: ['here', 'secret'], count: 2 }, onlyServer: { titles: ['there'], count: 1 }, different: { titles: ['both'], count: 1 } })
-    expect(compareSides(a, b, true).onlyBrowser).toEqual({ titles: ['here'], count: 2 })
-    expect(compareSides(a, b, false, 1).onlyBrowser).toEqual({ titles: ['here'], count: 2 })
+    expect(compareSides(a, b)).toEqual({
+      onlyBrowser: { titles: ['here', 'secret'], publicTitles: ['here'], count: 2 },
+      onlyServer: { titles: ['there'], publicTitles: ['there'], count: 1 },
+      different: { titles: ['both'], publicTitles: ['both'], count: 1 },
+    })
+    expect(compareSides(a, b, 1).onlyBrowser).toEqual({ titles: ['here'], publicTitles: ['here'], count: 2 })
+  })
+  it('finds the titles to show while hiding behind the private ones, and those in a private project', () => {
+    const more = empty({ projects: [{ id: 'q', name: 'Q', private: true }], tasks: [{ id: '1', title: 'in q', projectId: 'q' }, { id: '2', title: 'open' }] })
+    expect(compareSides(more, empty(), 1).onlyBrowser).toEqual({ titles: ['Q'], publicTitles: ['open'], count: 3 })
   })
   it('knows the last change, equal content and a shared past', () => {
     expect(lastChangeOf(a)).toBe('2026-10-02T00:00:00.000Z')

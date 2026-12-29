@@ -19,7 +19,7 @@ import { useStore } from '@/store/useStore'
 import { useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Checkbox, IconButton, PageHeader, Segmented, cx, isTyping, useIsPhone, useLocalState } from '@/components/ui'
+import { Checkbox, IconButton, PageHeader, Segmented, cx, dialogOpen, isTyping, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
 
 const CHORES = '__chores__'
@@ -132,7 +132,7 @@ export default function BoardPage() {
   // [ and ] step through the projects.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return
+      if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || dialogOpen()) return
       if (e.key === '[') step(-1)
       else if (e.key === ']') step(1)
     }
@@ -410,11 +410,11 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
     >
       {/* the circle ticks off (or reopens) without dragging to Done; it neither starts a drag nor opens the task */}
       <span className="mt-px flex" onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onKeyDown={stop}>
-        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('status.done')} />
+        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} />
       </span>
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[13.5px] leading-snug', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[13.5px] leading-snug wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject={hideProject} className="mt-1.5" />
       </div>
     </div>

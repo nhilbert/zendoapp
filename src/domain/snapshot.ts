@@ -150,11 +150,13 @@ export function sharesHistory(a: Lists, b: Lists): boolean {
 export interface TitleList {
   /** the first few */
   titles: string[]
+  /** the first few that are not private, for while private items are hidden */
+  publicTitles: string[]
   count: number
 }
 
 /** What a person needs to choose between two sides: which projects, tasks and inbox items only one has or both have differently. */
-export function compareSides(browser: Lists, server: Lists, hidePrivate = false, limit = 5): { onlyBrowser: TitleList; onlyServer: TitleList; different: TitleList } {
+export function compareSides(browser: Lists, server: Lists, limit = 5): { onlyBrowser: TitleList; onlyServer: TitleList; different: TitleList } {
   const found = { onlyBrowser: [] as Rec[], onlyServer: [] as Rec[], different: [] as Rec[] }
   for (const c of NAMED) {
     const there = new Map(server[c].map((r) => [r.id, r]))
@@ -168,7 +170,8 @@ export function compareSides(browser: Lists, server: Lists, hidePrivate = false,
   }
   const privateProjects = new Set([...browser.projects, ...server.projects].filter((p) => p.private).map((p) => p.id))
   const list = (rs: Rec[]): TitleList => ({
-    titles: rs.filter((r) => !hidePrivate || !(r.private || privateProjects.has(String(r.projectId ?? '')))).slice(0, limit).map(recordLabel),
+    titles: rs.slice(0, limit).map(recordLabel),
+    publicTitles: rs.filter((r) => !r.private && !privateProjects.has(String(r.projectId ?? ''))).slice(0, limit).map(recordLabel),
     count: rs.length,
   })
   return { onlyBrowser: list(found.onlyBrowser), onlyServer: list(found.onlyServer), different: list(found.different) }

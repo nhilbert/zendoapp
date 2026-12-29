@@ -92,7 +92,7 @@ test('a record the server refuses can be downloaded from Settings', async ({ pag
   })
   await capture(page, 'Nicht speicherbar')
   await page.getByRole('link', { name: '1 Eintrag nicht gespeichert' }).filter({ visible: true }).click()
-  await expect(page.locator('#refused')).toContainText('Nicht speicherbar (createdAt)')
+  await expect(page.locator('#refused')).toContainText('Nicht speicherbar (Erstellt)')
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Als JSON herunterladen' }).click()])
   expect(JSON.parse(readFileSync(await download.path(), 'utf8'))).toEqual([expect.objectContaining({ record: expect.objectContaining({ text: 'Nicht speicherbar' }) })])
   await page.locator('#refused').getByRole('button', { name: 'Entfernen' }).click()
@@ -110,14 +110,14 @@ test('import: shows what is in the file, replaces only after confirming, says wh
   }
   const good = { version: 4, exportedAt: '2026-10-01T08:00:00.000Z', inbox: [], projects: [], tasks: [task('n1', { title: 'Neu 1' }), task('n2', { title: 'Neu 2' })], events: [], blocks: [], reviews: [], settings: { locale: 'de' } }
   await choose({ ...good, tasks: [task('n1', { title: 'Kaputt', status: 'later' })] })
-  await expect(page.getByText('Kaputt (status)')).toBeVisible()
+  await expect(page.getByText('Kaputt (Status)')).toBeVisible()
   await choose({ hello: 1 })
   await expect(page.getByText('kein Zendo-Export')).toBeVisible()
 
   await choose(good)
   await expect(page.getByText('Datei vom 01.10.2026')).toBeVisible()
   await expect(page.getByText('0 Projekte · 2 Aktionen')).toBeVisible()
-  await expect(page.getByText('1 Projekte · 1 Aktionen')).toBeVisible()
+  await expect(page.getByText('1 Projekt · 1 Aktion')).toBeVisible()
   await page.route('**/api/state', (r) => (r.request().method() === 'PUT' ? r.fulfill({ status: 500, json: { error: 'backup_failed' } }) : r.fallback()))
   await page.getByRole('button', { name: 'Alles ersetzen' }).click()
   await expect(page.getByText('Es wurde nichts ersetzt')).toBeVisible()
@@ -156,7 +156,7 @@ test('while private items are hidden, a refused private record is listed without
   await page.addInitScript(`localStorage.setItem('zendo.quarantine', ${JSON.stringify(JSON.stringify([{ collection: 'tasks', id: 'x1', label: 'Geheim', fields: ['status'], record, at: '2026-10-01T08:00:00.000Z' }]))})`)
   await page.goto(`${zendo.url}/settings`)
   await expect(page.getByText('Gespeichert auf dem Zendo-Server')).toBeVisible()
-  await expect(page.locator('#refused')).toContainText('Privat (status)')
+  await expect(page.locator('#refused')).toContainText('Privat (Status)')
   await expect(page.getByText('Geheim')).toHaveCount(0)
 })
 

@@ -578,7 +578,7 @@ export function startSync(): () => void {
         reason,
         browser: side(local, lastChangeOf(lists(local))),
         server: side(server, server.changedAt),
-        ...compareSides(lists(local), lists(server), !!local.settings.hidePrivate),
+        ...compareSides(lists(local), lists(server)),
         copied,
       },
     })

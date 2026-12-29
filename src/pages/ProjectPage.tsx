@@ -8,7 +8,7 @@ import { addDaysISO, fmtDate, fmtWeekday, startOfWeekISO } from '@/domain/dates'
 import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useProjectTasks } from '@/store/visible'
-import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx, removeRow } from '@/components/ui'
 import { useToday } from '@/components/useNow'
 import { ProjectDot, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { ProjectMeetings } from '@/components/ProjectMeetings'
@@ -155,7 +155,7 @@ export default function ProjectPage() {
                   <IconButton label="↓" disabled={i === goals.length - 1} onClick={() => moveGoal(i, 1)}>
                     <ChevronDown size={14} />
                   </IconButton>
-                  <IconButton label={t('common.remove')} onClick={() => removeGoal(project.id, g.id)}>
+                  <IconButton label={t('common.remove')} onClick={(e) => removeRow(e.currentTarget, () => removeGoal(project.id, g.id))}>
                     <X size={14} />
                   </IconButton>
                 </div>

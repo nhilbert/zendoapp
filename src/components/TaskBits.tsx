@@ -61,10 +61,10 @@ export function fmtEstimate(min: number | undefined, t: (k: 'estimate.15' | 'est
  * High priority of an open task: a short amber bar. Above the title where the row has two lines,
  * `inline` before the title where it has one. Low priority is shown by a muted title (`priorityTone`).
  */
-export function PriorityBar({ task, inline }: { task: Task; inline?: boolean }) {
+export function PriorityBar({ task, inline, className }: { task: Task; inline?: boolean; className?: string | false }) {
   const { t } = useTranslation()
   if (task.priority !== 'high' || task.status === 'done') return null
-  return <span role="img" aria-label={`${t('task.priority')}: ${t('priority.high')}`} title={`${t('task.priority')}: ${t('priority.high')}`} className={cx('rounded-full bg-amber', inline ? 'h-1 w-3 shrink-0' : 'mb-1 block h-1 w-6')} />
+  return <span role="img" aria-label={`${t('task.priority')}: ${t('priority.high')}`} title={`${t('task.priority')}: ${t('priority.high')}`} className={cx('rounded-full bg-amber', inline ? 'h-1 w-3 shrink-0' : 'mb-1 block h-1 w-6', className)} />
 }
 
 export function priorityTone(task: Task): string | false {
@@ -168,9 +168,9 @@ export function TaskRow({ task, onMakeNext }: { task: Task; onMakeNext?: () => v
   const openTask = useUi((s) => s.openTask)
   return (
     <li className="group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} className="mt-[3px]" />
+      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[3px]" />
       <button type="button" onClick={() => openTask(task.id)} className="min-w-0 flex-1 text-left">
-        <div className={cx('text-[14px]', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[14px] wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject className="mt-1" />
       </button>
       {onMakeNext && task.status !== 'done' && (
