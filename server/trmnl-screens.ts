@@ -50,6 +50,8 @@ export interface DisplayState {
 interface DisplayData {
   projects: Project[]
   tasks: Task[]
+  /** hidden ones included: only to know whether a project has a next action */
+  allTasks: Task[]
   events: VisibleEvent[]
   blocks: PlanBlock[]
   settings: Settings
@@ -66,6 +68,7 @@ export function displayData(state: DisplayState, busy: string): DisplayData {
   return {
     projects,
     tasks: data.tasks.filter((t) => !t.projectId || workable.has(t.projectId)),
+    allTasks: state.tasks,
     blocks: visibleBlocks(state.blocks, state.projects, hide),
     events: data.events,
     settings: safeTimes({ ...DEFAULT_SETTINGS, ...state.settings }),
@@ -200,7 +203,7 @@ function todos(c: Ctx, view: { width: number; height: number }, compact: boolean
   // Then, as on Today: unfinished tasks planned for an earlier day, deadlines not yet in today's plan,
   // and one next step per project blocked in the week plan.
   const leftovers = leftoverTasks(d.tasks, today)
-  const cands = candidatesForDay(today, d.tasks, d.blocks, d.projects, new Set(leftovers.map((x) => x.id)))
+  const cands = candidatesForDay(today, d.tasks, d.blocks, d.projects, new Set(leftovers.map((x) => x.id)), d.allTasks)
   const rows = [...timed, ...untimed, ...leftovers, ...cands.overdue, ...cands.due].map(taskRow)
   // A missing next action is a hint, not a task: no checkbox, but aligned with the rows above.
   const next = cands.fromBlocks.map(({ project: p, task }) => (task ? row(true, task.title, { project: p.name }) : row(false, t('today.nextMissing', { project: p.name }))))

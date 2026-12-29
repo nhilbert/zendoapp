@@ -157,6 +157,19 @@ describe('Ops review fixes', () => {
     vi.useRealTimers()
   })
 
+  it('files into a project with a hidden private next action as a to-do, and does not call that one missing', () => {
+    const { repo, ops } = setup()
+    const work = ops.projectCreate({ name: 'Work', tasks: ['Step'] }) as { id: string }
+    ops.taskCreate({ title: 'Secret step', project: 'Work', status: 'next', private: true })
+    const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
+    const chore = hidden.taskCreate({ title: 'Chore', status: 'next' }) as { id: string }
+    expect(hidden.taskUpdate(chore.id, { project: work.id })).toMatchObject({ status: 'todo' })
+    const done = hidden.taskComplete(chore.id)
+    expect(done.hint).toBeUndefined()
+    expect(JSON.stringify(done)).not.toContain('Secret')
+    expect(tasks(repo).find((t) => t.title === 'Secret step')!.status).toBe('next')
+  })
+
   it('demotes a hidden private next action when the agent sets a new one', () => {
     const { repo, ops } = setup()
     ops.projectCreate({ name: 'Work' })

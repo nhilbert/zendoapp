@@ -274,13 +274,18 @@ export function dayCapacity(
 /** More meetings and blocks than working time: the Week row turns amber, and AI proposals never cause it. */
 export const isOverplanned = (cap: DayCapacity) => cap.isWorkDay && cap.uncoveredMeetingMinutes + cap.blockMinutes > cap.workMinutes
 
-/** Candidates for today's plan, in a sensible order. Tasks in `exclude` (e.g. the leftovers shown above) are left out of every group. */
+/**
+ * Candidates for today's plan, in a sensible order. Tasks in `exclude` (e.g. the leftovers shown above) are
+ * left out of every group. `allTasks`: with the hidden private ones, so that a next action that is only hidden is
+ * not called missing.
+ */
 export function candidatesForDay(
   date: ISODate,
   tasks: Task[],
   blocks: PlanBlock[],
   projects: Project[],
   exclude: ReadonlySet<string> = new Set(),
+  allTasks: Task[] = tasks,
 ): { overdue: Task[]; due: Task[]; fromBlocks: { project: Project; task: Task | undefined }[]; chores: Task[] } {
   const open = tasks.filter((t) => isOpen(t) && t.plannedDate !== date && !exclude.has(t.id))
   const overdue = open.filter((t) => t.dueDate && compareISO(t.dueDate, date) < 0)
@@ -297,6 +302,7 @@ export function candidatesForDay(
       const next = tasks.find((t) => t.projectId === project.id && t.status === 'next' && isOpen(t))
       // Already in today's plan, offered elsewhere or above, or waiting for its day → nothing to suggest for this block.
       if (next && (next.plannedDate === date || exclude.has(next.id) || listed.has(next.id) || waitsForLater(next))) return null
+      if (!next && nextActionOf(allTasks, project.id)) return null
       return { project, task: next }
     })
     .filter((x): x is { project: Project; task: Task | undefined } => x !== null)

@@ -152,7 +152,7 @@ export default function AppShell() {
           </nav>
           <div className="mt-auto flex flex-col gap-3 px-2.5">
             <SyncNotice />
-            <UndoLine />
+            <UndoLine stacked />
             <button
               type="button"
               onClick={togglePrivate}

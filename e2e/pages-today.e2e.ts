@@ -1,4 +1,4 @@
-import { event, expect, task, test, today } from './fixtures.ts'
+import { event, expect, project, task, test, today } from './fixtures.ts'
 
 test('overlapping meetings and timed tasks lie side by side and can all be opened', async ({ page, zendo }) => {
   await zendo.change({
@@ -37,4 +37,19 @@ test('free time on today is what is left from now, and too much shows as too muc
   await expect(page.getByText(/^0 h Termine · 2 h geplant · 1 h zu viel/)).toBeVisible()
   await page.getByRole('button', { name: '›' }).click()
   await expect(page.getByText('0 h Termine · 0 h geplant · 10 h frei')).toBeVisible()
+})
+
+test('a next action that is only hidden is not called missing', async ({ page, zendo }) => {
+  await zendo.change({
+    projects: [project('Umbau')],
+    tasks: [task('Geheim', { projectId: 'Umbau', private: true })],
+    blocks: [{ id: 'b', date: today(), projectId: 'Umbau', size: 0.5 }],
+  })
+  await page.goto(`${zendo.url}/today`)
+  await expect(page.getByText('Geheim')).toBeVisible()
+  await page.keyboard.press('h')
+  await expect(page.getByText('Geheim')).toBeHidden()
+  await expect(page.getByText(/(braucht einen|ohne) nächsten Schritt/i)).toBeHidden()
+  await page.goto(`${zendo.url}/projects`)
+  await expect(page.getByText('Ein privater nächster Schritt ist ausgeblendet.')).toBeVisible()
 })

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { CalendarEvent, PlanBlock, Project, Settings, Task } from './types'
 import { DEFAULT_SETTINGS } from './types'
 import { candidatesForDay, dayCapacity, dayLoad, isOverplanned, leftoverTasks, sortForDay, upcomingMeetings, visibleBlocks } from './selectors'
+import { maskEvent } from './visibility'
 import { isHHMM, isISODate, nextOccurrence } from './dates'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, workdayStart: '08:00', workdayEnd: '18:00', dayCapacityHours: 8 }
@@ -238,6 +239,13 @@ describe('selector review regressions', () => {
     expect(later.fromBlocks).toEqual([])
   })
 
+  it('candidatesForDay does not call a next action missing that is only hidden', () => {
+    const blocks: PlanBlock[] = [{ id: 'b', date: DATE, projectId: 'p', size: 0.5 }]
+    const hidden = task({ id: 'next', projectId: 'p', status: 'next', private: true })
+    expect(candidatesForDay(DATE, [], blocks, [project({})], new Set(), [hidden]).fromBlocks).toEqual([])
+    expect(candidatesForDay(DATE, [], blocks, [project({})], new Set(), [{ ...hidden, status: 'done' }]).fromBlocks).toHaveLength(1)
+  })
+
   it('candidatesForDay does not offer a chore planned for a later day, but keeps its deadline', () => {
     const tasks = [
       task({ id: 'later', status: 'next', plannedDate: '2026-10-26' }),
@@ -326,6 +334,10 @@ describe('dayLoad: what is left of the day', () => {
       expect(free).toBeLessThanOrEqual(last)
       last = free
     }
+  })
+  it('a masked private meeting costs the same', () => {
+    const workshop = ev({ kind: 'workshop', start: '09:00', end: '10:00', private: true })
+    for (const now of ['07:00', '09:30', '11:00']) expect(load(now, [maskEvent(workshop, 'privat')])).toEqual(load(now, [workshop]))
   })
   it('a fully booked day has nothing free; a day off is never too full', () => {
     expect(load('10:00', [ev({ allDay: true })])).toMatchObject({ free: 0, over: 0 })

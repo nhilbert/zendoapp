@@ -2,6 +2,7 @@
  * One level of undo for deletions: what was removed, kept in memory until the next deletion.
  * Pure. Restoring adds the records again and touches nothing else, so changes made since then stay.
  */
+import { isPrivate, privateProjectIds } from './visibility.ts'
 import type { CalendarEvent, InboxItem, PlanBlock, Project, ProjectGoal, Task } from './types.ts'
 
 export interface Records {
@@ -38,6 +39,7 @@ function putBack<T extends { id: string }>(items: T[], removed: Placed<T>[] = []
 /** What deleting this record (a project: with everything in it) takes away. Null when there is no such record. */
 export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal'>, id: string): Deletion | null {
   const project = (pid?: string | null) => (pid ? s.projects.find((p) => p.id === pid) : undefined)
+  const hidden = privateProjectIds(s.projects)
   const is = (x: { id: string }) => x.id === id
   switch (kind) {
     case 'inbox': {
@@ -46,11 +48,11 @@ export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal'>, 
     }
     case 'task': {
       const task = s.tasks.find(is)
-      return task ? { kind, label: task.title, private: !!task.private || !!project(task.projectId)?.private, records: { tasks: take(s.tasks, is) } } : null
+      return task ? { kind, label: task.title, private: isPrivate(task, hidden), records: { tasks: take(s.tasks, is) } } : null
     }
     case 'event': {
       const event = s.events.find(is)
-      return event ? { kind, label: event.title, private: !!event.private || !!project(event.projectId)?.private, records: { events: take(s.events, is) } } : null
+      return event ? { kind, label: event.title, private: isPrivate(event, hidden), records: { events: take(s.events, is) } } : null
     }
     case 'block': {
       const block = s.blocks.find(is)

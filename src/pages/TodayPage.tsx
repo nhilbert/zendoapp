@@ -73,7 +73,7 @@ export default function TodayPage() {
   const cap = dayCapacity(date, settings, events, blocks, tasks)
   // Rollover: on today, unfinished tasks from earlier days are offered once (and not repeated among the candidates).
   const leftovers = date === today ? leftoverTasks(tasks, today) : []
-  const cands = candidatesForDay(date, tasks, blocks, projects, new Set(leftovers.map((x) => x.id)))
+  const cands = candidatesForDay(date, tasks, blocks, projects, new Set(leftovers.map((x) => x.id)), allTasks)
   // All tasks count here: a hidden private next action is still the project's next action.
   const missingNext = projectsWithoutNextAction(projects, allTasks)
 
@@ -457,7 +457,7 @@ function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top:
         project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && (of > 1 ? 'pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && (of > 1 ? 'md:pr-8' : 'pr-8 md:pr-[72px]'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
         <div className={cx('flex gap-1 overflow-hidden text-[12.5px] leading-tight text-ink', titleLines > 1 ? 'items-start' : 'items-center')}>
           {/* on phones the Join icon already says "online": its room goes to the title */}
           {event.kind === 'online' ? (
@@ -480,8 +480,8 @@ function EventBlock({ event, top, h, px, lane, of }: { event: VisibleEvent; top:
           </div>
         )}
       </button>
-      {/* vertically centred like the block's text */}
-      <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', of > 1 && 'md:w-6! md:px-0! [&_span]:hidden!')} />
+      {/* vertically centred like the block's text; in a phone's narrow lane the title needs the room, the event dialog has the link */}
+      <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', of > 1 && 'max-md:hidden! md:w-6! md:px-0! [&_span]:hidden!')} />
     </div>
   )
 }

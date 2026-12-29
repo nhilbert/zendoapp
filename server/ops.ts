@@ -458,7 +458,7 @@ export class Ops {
     this.write(d, { tasks })
     const spawned = done ? tasks.find((t) => t.spawnedFrom === id && t.status !== 'done') : undefined
     const project = target.projectId ? d.projects.find((p) => p.id === target.projectId) : undefined
-    const next = project ? nextActionOf(tasks, project.id) : undefined
+    const next = project ? nextActionOf([...tasks, ...d.hidden.tasks], project.id) : undefined
     return compact({
       task: this.taskView({ ...d, tasks }, tasks.find((t) => t.id === id)!),
       nextOccurrence: spawned ? this.taskView({ ...d, tasks }, spawned) : undefined,
@@ -629,7 +629,7 @@ export class Ops {
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
     const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date) : []
     const exclude = new Set([...leftovers, ...planned].map((t) => t.id))
-    const cand = candidatesForDay(date, tasks, blocks, d.projects, exclude)
+    const cand = candidatesForDay(date, tasks, blocks, d.projects, exclude, [...tasks, ...d.hidden.tasks])
     return compact({
       date,
       weekday: fmtWeekday(date, 'en', 'long'),
