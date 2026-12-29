@@ -449,8 +449,8 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
       style={{ top, height: h - 2, ...projectVars(project?.color ?? null) }}
       className={cx(
         'pointer-events-auto absolute left-0 right-0 overflow-hidden rounded-md border-l-2',
-        isBlocking(event) ? 'bg-surface-2' : 'border-dashed bg-transparent opacity-70',
-        project ? 'pc-line' : 'border-ink-3',
+        isBlocking(event) ? 'bg-surface-2' : 'quiet border-dashed bg-transparent',
+        project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
       <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && 'pr-8 md:pr-[72px]')}>

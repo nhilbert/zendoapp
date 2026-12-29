@@ -182,7 +182,7 @@ function ProjectRow({ project, tasks, events, muted, describedBy }: { project: P
   const meeting = upcomingMeetings(events, project.id, todayISO(), nowHHMM())[0]
   const open = openTasksOfProject(tasks, project.id).length
   return (
-      <Link to={`/projects/${project.id}`} draggable={false} aria-describedby={describedBy} className={`card flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2 md:px-5 md:py-4 ${muted ? 'opacity-70' : ''}`}>
+      <Link to={`/projects/${project.id}`} draggable={false} aria-describedby={describedBy} className={`card flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2 md:px-5 md:py-4 ${muted ? 'quiet' : ''}`}>
         <ProjectDot color={project.color} size={10} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">

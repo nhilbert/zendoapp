@@ -308,7 +308,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
   }
 
   return (
-    <Droppable id={`day:${date}`} label={`${fmtWeekday(date, locale)} ${fmtDate(date, locale)}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'opacity-60', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
+    <Droppable id={`day:${date}`} label={`${fmtWeekday(date, locale)} ${fmtDate(date, locale)}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'quiet', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
       <div className="relative w-16 shrink-0 pt-0.5">
         {/* One "+" for a block or a meeting; no drag needed, so it works on phones and with the keyboard. */}
         {!compact && (
@@ -456,7 +456,7 @@ function EventLine({ event }: { event: VisibleEvent }) {
       <button
         type="button"
         onClick={() => !event.masked && openEvent(event.id)}
-        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'opacity-60')}
+        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'quiet')}
       >
         <span className="tnum w-[88px] shrink-0 text-ink-3">{event.allDay ? t('today.allDay') : `${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)}`}</span>
         {event.kind === 'online' ? <Video size={12} className="shrink-0 text-ink-3" /> : <MapPin size={12} className="shrink-0 text-ink-3" />}
