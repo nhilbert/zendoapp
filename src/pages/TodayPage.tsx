@@ -501,7 +501,7 @@ function EventBlock({ event, top, h, left, width, room }: { event: VisibleEvent;
         project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
-      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full text-left', narrow ? 'px-1 py-0.5' : 'px-2 py-1', canJoin && (extras ? 'pr-8 md:pr-[90px]' : 'pr-8'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
+      <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full text-left', narrow ? 'px-1 py-0.5' : 'px-2 py-1', canJoin && (extras ? 'pr-8 pointer-coarse:pr-10 md:pr-[90px]' : 'pr-8 pointer-coarse:pr-10'))} title={`${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)} ${event.title}`}>
         <div className={cx('flex gap-1 overflow-hidden text-ink', lines > 1 ? 'items-start' : 'items-center')}>
           {extras &&
             (event.kind === 'online' ? (
@@ -521,7 +521,7 @@ function EventBlock({ event, top, h, left, width, room }: { event: VisibleEvent;
         )}
       </button>
       {/* vertically centred like the block's text */}
-      {canJoin && <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 -translate-y-1/2', !extras && 'md:h-6! md:w-6! md:px-0! [&_span]:hidden!')} />}
+      {canJoin && <JoinLink event={event} iconOnPhone className={cx('absolute right-1 top-1/2 pointer-coarse:right-2.5 -translate-y-1/2', !extras && 'md:h-6! md:w-6! md:px-0! [&_span]:hidden!')} />}
     </div>
   )
 }
@@ -540,7 +540,7 @@ function TaskBlock({ task, h, room }: { task: ListedTask; h: number; room: numbe
       title={task.title}
       className={cx('flex h-full items-start overflow-hidden rounded-md border-l-2', narrow ? 'gap-1 px-1 py-0.5' : 'gap-2 px-2 py-1', isTicked(task) ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
     >
-      {boxed && <TickBox task={task} className={narrow ? 'scale-[0.8]' : 'mt-[2px] scale-90'} />}
+      {boxed && <TickBox task={task} className={cx(narrow ? 'scale-[0.8]' : 'mt-[2px] scale-90', 'pointer-coarse:scale-100', h < 60 && 'pointer-coarse:mt-0 pointer-coarse:self-center')} />}
       <div className="min-w-0">
         <div className={cx('flex gap-1.5', lines > 1 ? 'items-start' : 'items-center')}>
           {!narrow && <PriorityBar task={task} inline className={lines > 1 && 'mt-[6px]'} />}
