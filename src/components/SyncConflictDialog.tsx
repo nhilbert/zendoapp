@@ -27,7 +27,7 @@ export default function SyncConflictDialog() {
       setConfirming(false)
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      setError(message === 'backup_failed' ? t('sync.backupFailed') : t('sync.conflictFailed', { error: message }))
+      setError(message === 'backup_failed' ? t('sync.backupFailed') : message === 'too_large' ? t('sync.conflictTooLarge') : t('sync.conflictFailed', { error: message }))
     } finally {
       setBusy(false)
     }

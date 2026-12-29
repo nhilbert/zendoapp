@@ -9,9 +9,10 @@ import { BLOCK_SIZES, BLOCK_SIZE_LABEL } from '@/domain/types'
 import { addDaysISO, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, nowHHMM, rangeISO, startOfWeekISO, todayISO } from '@/domain/dates'
 import { blocksOn, dayCapacity, eventsOn, isBlocking, isOverplanned, tasksDueOn, visibleBlocks, type DayCapacity } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
-import { Draggable, Droppable, collision, useDndSensors } from '@/components/dnd'
+import { Draggable, Droppable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { Button, IconButton, PageHeader, cx, useIsPhone } from '@/components/ui'
 import { ProjectDot, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { type ProposedBlock, fitProposal } from '@/ai/week'
@@ -135,6 +136,7 @@ export default function WeekPage() {
           </>
         }
       />
+      <CalendarNotice />
 
       {proposal && (
         <div className="card mb-6 flex flex-col gap-3 px-4 py-3 md:flex-row md:items-start">
@@ -166,16 +168,16 @@ export default function WeekPage() {
         </div>
       )}
 
-      <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+      <DndContext accessibility={useDndAccessibility()} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
         {/* Drag palette: desktop only – on phones each day has a "Block" picker instead. */}
         <div className="mb-6 hidden flex-wrap items-center gap-2 md:flex">
           <span className="mr-2 text-[11px] font-medium uppercase tracking-[0.12em] text-ink-3">{t('week.palette')}</span>
           {activeProjects.map((p) => (
-            <Draggable key={p.id} id={`proj:${p.id}`}>
+            <Draggable key={p.id} id={`proj:${p.id}`} label={p.name}>
               <PaletteChip project={p} />
             </Draggable>
           ))}
-          <Draggable id={`proj:${CHORES}`}>
+          <Draggable id={`proj:${CHORES}`} label={t('week.chores')}>
             <PaletteChip project={null} />
           </Draggable>
         </div>
@@ -308,7 +310,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
   }
 
   return (
-    <Droppable id={`day:${date}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'opacity-60', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
+    <Droppable id={`day:${date}`} label={`${fmtWeekday(date, locale)} ${fmtDate(date, locale)}`} className={cx('group flex gap-4 px-4 transition-colors', compact ? 'py-1.5' : 'py-3', past && 'quiet', isToday && 'bg-accent-soft/30')} overClassName="bg-accent-soft/70">
       <div className="relative w-16 shrink-0 pt-0.5">
         {/* One "+" for a block or a meeting; no drag needed, so it works on phones and with the keyboard. */}
         {!compact && (
@@ -347,7 +349,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
         {!compact && (
           <div className="flex min-h-[24px] flex-wrap items-start gap-1.5">
             {dayBlocks.map((b) => (
-              <Draggable key={b.id} id={`block:${b.id}`} className="max-w-full">
+              <Draggable key={b.id} id={`block:${b.id}`} label={(b.projectId && projectMap.get(b.projectId)?.name) || t('week.chores')} className="max-w-full">
                 <BlockChip block={b} project={b.projectId ? (projectMap.get(b.projectId) ?? null) : null} onCycle={() => cycleSize(b)} onRemove={() => removeBlock(b.id)} absorbed={capOf(b.id)} />
               </Draggable>
             ))}
@@ -456,7 +458,7 @@ function EventLine({ event }: { event: VisibleEvent }) {
       <button
         type="button"
         onClick={() => !event.masked && openEvent(event.id)}
-        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'opacity-60')}
+        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'quiet')}
       >
         <span className="tnum w-[88px] shrink-0 text-ink-3">{event.allDay ? t('today.allDay') : `${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)}`}</span>
         {event.kind === 'online' ? <Video size={12} className="shrink-0 text-ink-3" /> : <MapPin size={12} className="shrink-0 text-ink-3" />}

@@ -16,11 +16,12 @@ Install the plugin three times (one per screen) and put them into your TRMNL pla
 
 Zendo acts as a TRMNL plugin ([TRMNL plugin docs](https://docs.trmnl.com/go/plugin-marketplace/introduction)):
 
-1. **Install.** In TRMNL you click *Install*, and TRMNL sends your browser to `/trmnl/install`. You sign in (hosted: at the login proxy) and pick the screen. Zendo exchanges TRMNL's one-time code for an access token and sends you back to TRMNL, where you click *Save*.
-2. **Confirm.** TRMNL calls `/trmnl/installed` with that token. Only now does the installation become active. If `ZENDO_TRMNL_ACCOUNTS` is set, it must be completed by one of those TRMNL accounts.
-3. **Screens.** Every refresh, TRMNL calls `/trmnl/markup` with the token. Zendo answers with HTML for the four TRMNL layouts (`markup`, `markup_half_horizontal`, `markup_half_vertical`, `markup_quadrant`).
-4. **Configure.** *Configure* on the plugin in TRMNL opens `/trmnl/manage`, where you can switch that installation to another screen.
-5. **Remove.** Uninstalling in TRMNL calls `/trmnl/uninstalled`, and Zendo forgets the installation.
+1. **Start in Zendo (hosted).** Settings → **TRMNL displays** → **Connect a TRMNL** allows one installation during the next ten minutes. Without it, the installation page only says how to start. Locally this step is not needed.
+2. **Install.** In TRMNL you click *Install*, and TRMNL sends your browser to `/trmnl/install`. You sign in (hosted: at the login proxy) and pick the screen; continue only if you started this installation yourself. The choice counts once and only for the user who opened the page. Zendo exchanges TRMNL's one-time code for an access token and sends you back to TRMNL, where you click *Save*.
+3. **Confirm.** TRMNL calls `/trmnl/installed` with that token. Only now does the installation become active. If `ZENDO_TRMNL_ACCOUNTS` is set, the TRMNL account named there must be one of those; this catches mix-ups between accounts, while your approval in steps 1 and 2 is what decides.
+4. **Screens.** Every refresh, TRMNL calls `/trmnl/markup` with the token. Zendo answers with HTML for the four TRMNL layouts (`markup`, `markup_half_horizontal`, `markup_half_vertical`, `markup_quadrant`).
+5. **Configure.** *Configure* on the plugin in TRMNL opens `/trmnl/manage`, where you can switch that installation to another screen.
+6. **Remove.** Uninstalling in TRMNL calls `/trmnl/uninstalled`, and Zendo forgets the installation. Settings → TRMNL displays lists every installation with its TRMNL account, screen and last fetch; **Disconnect** stops its access at once (then remove the plugin in TRMNL as well).
 
 The screens are built in `server/trmnl-screens.ts` from the same rules as the Today and Week pages (`src/domain/selectors.ts`). They are black on white only, because the original TRMNL dithers grey, and they are in the app's language (Settings).
 
@@ -85,14 +86,15 @@ At https://trmnl.com/plugins/my/new (needs TRMNL's Developer Edition upgrade; *D
 | Uninstallation Webhook URL | `https://zendo.example.com/trmnl/uninstalled` |
 | Knowledge Base URL | a link to this page |
 
-The plugin does not need to be published: *Install* tests it on your own account. Install it once per screen, give each installation a name (e.g. "Aufgaben", "Zeitplan", "Woche"), and add them to the playlist.
+The plugin does not need to be published: *Install* tests it on your own account. Install it once per screen (hosted: press **Connect a TRMNL** in Zendo before each installation), give each installation a name (e.g. "Aufgaben", "Zeitplan", "Woche"), and add them to the playlist.
 
 ## Troubleshooting
 
 | Symptom | Cause |
 |---|---|
 | The install page says the account may not connect | The signed-in e-mail is not in `ZENDO_OAUTH_USERS`. |
-| "TRMNL did not accept the installation" | The code exchange at `trmnl.com/oauth/token` failed (see the server log). Start the installation again. |
+| The install page asks you to start in Zendo | The ten minutes are over or were used up. Settings → TRMNL displays → **Connect a TRMNL**, then reload the page. |
+| "TRMNL did not accept the installation" | The code exchange at `trmnl.com/oauth/token` failed (see the server log). Press **Connect a TRMNL** again, then start the installation in TRMNL again. |
 | The installation completes, but the screen shows an error | TRMNL's confirmation did not arrive or was refused. The server log names the TRMNL account if it is not in `ZENDO_TRMNL_ACCOUNTS`. TRMNL sends the confirmation only once: uninstall and install again. |
 | `/trmnl/markup` redirects to the Microsoft login | The Caddy bypass above is missing. |
 | The screen is a few minutes behind | TRMNL refreshes every 15 minutes at the fastest; the title bar shows when the screen was made ("As of …"). |

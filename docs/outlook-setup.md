@@ -27,6 +27,10 @@ What stays simple:
 7. Verify: `npm run calendar:check`. A browser window opens for sign-in; the script then lists your next seven days with their show-as status and exits. Nothing is stored.
 8. Start Zendo with `npm run dev` (this also starts the local calendar service on port 5174), open Settings → Microsoft 365 → **Connect Microsoft 365**. The browser opens once for sign-in; afterwards the calendar syncs on every app start and on "Sync now". Tokens are cached in `data/msal-cache.json` (gitignored). **Disconnect** deletes the cache.
 
+## When the sign-in expires
+
+Zendo tells an expired sign-in apart from a network or Microsoft outage. In both cases the calendar stays as it was last synced, the reason goes to the server log, and Settings → Microsoft 365 names it. After an outage Zendo recovers by itself with the next sync. After an expired sign-in press **Sign in again** there; disconnecting first is not needed. Today and Week show a quiet line linking to Settings when a new sign-in is needed, or when the last successful sync is more than two hours old ("Calendar: as of Tue 08:15").
+
 ## On a hosted server
 
 The same registration works when Zendo runs on a server (`ZENDO_CALENDAR_LOGIN=device`, which the Dockerfile sets). There is no browser on the server, so **Connect Microsoft 365** shows a short code instead: open the shown link (microsoft.com/devicelogin) on any device, enter the code and sign in. Settings continues by itself once you are signed in. This uses the device-code flow, which also depends on **Allow public client flows: Yes** (step 5). Tokens are cached in the server's data volume.

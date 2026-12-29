@@ -18,7 +18,7 @@ import { sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
-import { Draggable, Droppable, useDndSensors } from '@/components/dnd'
+import { Draggable, Droppable, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { Checkbox, IconButton, PageHeader, Segmented, cx, isTyping, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
 
@@ -189,7 +189,7 @@ export default function BoardPage() {
           />
         </div>
       )}
-      <DndContext sensors={sensors} collisionDetection={boardCollision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setInd(null)}>
+      <DndContext accessibility={useDndAccessibility()} sensors={sensors} collisionDetection={boardCollision} onDragStart={onDragStart} onDragMove={onDragMove} onDragEnd={onDragEnd} onDragCancel={() => setInd(null)}>
         <div
           className={
             asList
@@ -205,6 +205,7 @@ export default function BoardPage() {
               <Droppable
                 key={status}
                 id={`col:${status}`}
+                label={t(`status.${status}`)}
                 className={cx(
                   'group/col flex flex-col rounded-2xl bg-surface-2/60 p-2 transition-colors',
                   !asList && 'min-h-[60vh] w-[82vw] max-w-[340px] shrink-0 snap-start md:w-auto md:max-w-none',
@@ -239,7 +240,7 @@ export default function BoardPage() {
                     <div className="flex flex-col gap-2">
                       {col.map((task) => (
                         <CardSlot key={task.id} task={task} indicator={indicator?.cardId === task.id ? indicator.position : null}>
-                          <Draggable id={`task:${task.id}`} onClick={() => openTask(task.id)}>
+                          <Draggable id={`task:${task.id}`} label={task.title} onClick={() => openTask(task.id)}>
                             <Card task={task} hideProject={filter !== ''} />
                           </Draggable>
                         </CardSlot>
@@ -422,7 +423,8 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
 
 /** A card's drop target: shows a thin line above or below while another card hovers over it. */
 function CardSlot({ task, indicator, children }: { task: Task; indicator: 'before' | 'after' | null; children: React.ReactNode }) {
-  const { setNodeRef } = useDroppable({ id: `card:${task.id}`, data: { status: task.status } })
+  const { t } = useTranslation()
+  const { setNodeRef } = useDroppable({ id: `card:${task.id}`, data: { label: `${t(`status.${task.status}`)}: ${task.title}` } })
   return (
     <div ref={setNodeRef} className="relative">
       {indicator === 'before' && <span className="pointer-events-none absolute -top-[5px] left-1 right-1 h-[2px] rounded-full bg-accent" />}

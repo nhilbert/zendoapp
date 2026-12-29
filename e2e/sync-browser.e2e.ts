@@ -71,8 +71,11 @@ test('the phone shows trouble without opening "Mehr", and that it is over', asyn
     [{ status: 409, json: { error: 'outdated_client' } }, 'Neue Version'],
   ] as const) {
     await page.route('**/api/state', (r) => r.fulfill(response))
-    await page.evaluate("window.dispatchEvent(new Event('focus'))")
-    await expect(line(text)).toBeVisible()
+    // again until it shows: a focus before the page has its first answer changes nothing
+    await expect(async () => {
+      await page.evaluate("window.dispatchEvent(new Event('focus'))")
+      await expect(line(text)).toBeVisible({ timeout: 500 })
+    }).toPass()
     await page.unroute('**/api/state')
     await line(text).getByRole('button').click() // reloads
     await expect(line(text)).toHaveCount(0)
@@ -145,4 +148,14 @@ test('another database: the question names the differences, replacing the server
   await page.getByRole('button', { name: 'Server ersetzen', exact: true }).click()
   await expect(page.getByText('Der Server hat eine andere Datenbank')).toHaveCount(0)
   expect((await zendo.state()).tasks.map((t: { title: string }) => t.title)).toEqual(['Wichtig'])
+})
+
+test('while private items are hidden, a refused private record is listed without its title', async ({ page, zendo }) => {
+  await zendo.change({ tasks: [task('t1')] }, { settings: { locale: 'de', hidePrivate: true } })
+  const record = task('x1', { title: 'Geheim', private: true })
+  await page.addInitScript(`localStorage.setItem('zendo.quarantine', ${JSON.stringify(JSON.stringify([{ collection: 'tasks', id: 'x1', label: 'Geheim', fields: ['status'], record, at: '2026-10-01T08:00:00.000Z' }]))})`)
+  await page.goto(`${zendo.url}/settings`)
+  await expect(page.getByText('Gespeichert auf dem Zendo-Server')).toBeVisible()
+  await expect(page.locator('#refused')).toContainText('Privat (status)')
+  await expect(page.getByText('Geheim')).toHaveCount(0)
 })

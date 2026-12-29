@@ -13,16 +13,17 @@
   --surface-2: #f3f1ec;
   --surface-3: #e9e6df;
   --ink: #23221f;
-  --ink-2: #6b6963;
-  --ink-3: #a3a09a;
+  /* text needs 4.5:1 on every surface it is used on (src/contrast.test.ts); ink-2 is the visibly darker of the two */
+  --ink-2: #53514b;
+  --ink-3: #686660;
   --line: #e9e7e1;
   --line-2: #d8d5cd;
   --accent: #4f6f5f;
   --accent-ink: #ffffff;
   --accent-soft: #e6eee9;
-  --amber: #b07a2a;
+  --amber: #855a18;
   --amber-soft: #f7eedd;
-  --rose: #a9513f;
+  --rose: #a04a39;
   --rose-soft: #f6e4df;
   --c-sage: #5f8a74;
   --c-clay: #b5684a;
@@ -44,8 +45,8 @@
     --surface-2: #262624;
     --surface-3: #2f2f2c;
     --ink: #eae8e2;
-    --ink-2: #a5a29b;
-    --ink-3: #6f6d67;
+    --ink-2: #b8b5ae;
+    --ink-3: #9b9891;
     --line: #2c2c29;
     --line-2: #3b3a36;
     --accent: #8db49f;
@@ -114,6 +115,10 @@
   button {
     cursor: pointer;
   }
+  ::placeholder {
+    color: var(--ink-3);
+    opacity: 1;
+  }
   /* Native pick lists take the theme too, also for invisible selects laid over a label (Board, Week "+"). */
   option,
   optgroup {
@@ -148,8 +153,9 @@
   .pc-soft {
     background: color-mix(in oklab, var(--pc) 13%, transparent);
   }
+  /* the project colour as text: darkened (dark theme: lightened) towards the ink to be readable */
   .pc-text {
-    color: var(--pc);
+    color: color-mix(in oklab, var(--pc) 65%, var(--ink));
   }
   .pc-line {
     border-color: color-mix(in oklab, var(--pc) 50%, transparent);
@@ -168,9 +174,6 @@
     padding: 0 12px;
     font-size: 14px;
     transition: border-color 120ms ease;
-  }
-  .field::placeholder {
-    color: var(--ink-3);
   }
   .field:focus {
     outline: none;
@@ -193,11 +196,23 @@
   .fade-in {
     animation: fade-in 180ms ease-out;
   }
+  /* Past days and meetings that take no time: everything in it speaks in the quietest text colour (no opacity, it would cost contrast). */
+  .quiet {
+    --ink: var(--ink-3);
+    --ink-2: var(--ink-3);
+    color: var(--ink);
+  }
   .strike {
     text-decoration: line-through;
     text-decoration-color: var(--ink-3);
     color: var(--ink-3);
   }
+}
+
+/* Controls that appear on hover also appear when the keyboard reaches them. */
+.reveal:focus-visible,
+.reveal:has(:focus-visible) {
+  opacity: 1;
 }
 
 /* Touch screens have no hover: controls that appear on hover are always visible there. */

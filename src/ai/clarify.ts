@@ -4,6 +4,8 @@
  */
 import type { ISODate, Locale, Priority, Project, Task } from '../domain/types.ts'
 import { addDaysISO, isISODate } from '../domain/dates.ts'
+import { isWorkable } from '../domain/selectors.ts'
+import { visibleData } from '../domain/visibility.ts'
 
 export interface ClarifySuggestion {
   kind: 'task' | 'project' | 'meeting' | 'someday' | 'trash'
@@ -71,15 +73,12 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
  * tasks only when they are shown. No task notes or descriptions, no meetings.
  */
 export function buildClarifyContext(data: { projects: Project[]; tasks: Task[] }, opts: { today: ISODate; locale: Locale; includePrivate: boolean }): ClarifyContext {
-  const shown = data.projects
-    .filter((p) => (p.status === 'active' || p.status === 'planned') && (opts.includePrivate || !p.private))
+  const allowed = visibleData({ ...data, events: [], blocks: [] }, { hidePrivate: !opts.includePrivate, maskTitle: '' })
+  const shown = allowed.projects
+    .filter(isWorkable)
     .sort((a, b) => a.name.localeCompare(b.name))
   const refOf = new Map(shown.map((p, i) => [p.id, `P${i + 1}`]))
-  const privateProjects = new Set(data.projects.filter((p) => p.private).map((p) => p.id))
-  const visible = data.tasks.filter((t) => {
-    if (!opts.includePrivate && (t.private || (t.projectId && privateProjects.has(t.projectId)))) return false
-    return t.projectId === null || refOf.has(t.projectId)
-  })
+  const visible = allowed.tasks.filter((t) => t.projectId === null || refOf.has(t.projectId))
   // A hidden private next action still counts as one, without its title.
   const shownIds = new Set(visible.map((t) => t.id))
   const nextTitle = (projectId: string) => {

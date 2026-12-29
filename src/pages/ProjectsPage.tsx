@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, type DragEndEvent, type DragMoveEvent, KeyboardSensor, MouseSensor, TouchSensor, useDraggable, useDroppable, useSensor, useSensors } from '@dnd-kit/core'
+import { DndContext, DragOverlay, type DragEndEvent, type DragMoveEvent, useDraggable, useDroppable } from '@dnd-kit/core'
 import { CalendarClock, Lock, Plus } from 'lucide-react'
 import type { Project } from '@/domain/types'
 import { fmtTime, nowHHMM, todayISO } from '@/domain/dates'
@@ -10,7 +10,7 @@ import type { Task } from '@/domain/types'
 import { useStore } from '@/store/useStore'
 import { useVisibleEvents, useVisibleProjects, useVisibleTasks, type VisibleEvent } from '@/store/visible'
 import { Button, Chip, Empty, Input, PageHeader, SectionLabel, cx } from '@/components/ui'
-import { collision } from '@/components/dnd'
+import { collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { ProjectDot, useLocale, useRelDay } from '@/components/TaskBits'
 
 export default function ProjectsPage() {
@@ -33,11 +33,7 @@ export default function ProjectsPage() {
   const sectionOf = (id: string) => sections.find((list) => list.some((p) => p.id === id)) ?? []
 
   // Drag and drop: a thin line shows where the project lands; Enter still opens it, Space picks it up.
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-    useSensor(KeyboardSensor, { keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space'] } }),
-  )
+  const sensors = useDndSensors()
   const [dragId, setDragId] = useState<string | null>(null)
   const [line, setLine] = useState<Line>(null)
   const lineRef = useRef<Line>(null)
@@ -69,8 +65,8 @@ export default function ProjectsPage() {
   }
   const rows = (list: Project[], muted?: boolean) =>
     list.map((p) => (
-      <SortableRow key={p.id} id={p.id} line={line?.id === p.id ? line.position : null}>
-        <ProjectRow project={p} tasks={tasks} events={events} muted={muted} />
+      <SortableRow key={p.id} id={p.id} label={p.name} line={line?.id === p.id ? line.position : null}>
+        {(describedBy) => <ProjectRow project={p} tasks={tasks} events={events} muted={muted} describedBy={describedBy} />}
       </SortableRow>
     ))
   const dragged = dragId ? projects.find((p) => p.id === dragId) : undefined
@@ -106,6 +102,7 @@ export default function ProjectsPage() {
       {projects.length === 0 && !adding && <Empty title={t('projects.empty')} />}
 
       <DndContext
+        accessibility={useDndAccessibility()}
         sensors={sensors}
         collisionDetection={collision}
         onDragStart={(e) => setDragId(String(e.active.id))}
@@ -157,9 +154,9 @@ export default function ProjectsPage() {
 type Line = { id: string; position: 'before' | 'after' } | null
 
 /** A row that can be dragged within its section and dropped on; line: where the dragged project would land. */
-function SortableRow({ id, line, children }: { id: string; line: 'before' | 'after' | null; children: React.ReactNode }) {
-  const drag = useDraggable({ id })
-  const drop = useDroppable({ id: `drop:${id}` })
+function SortableRow({ id, label, line, children }: { id: string; label: string; line: 'before' | 'after' | null; children: (describedBy: string) => React.ReactNode }) {
+  const drag = useDraggable({ id, data: { label } })
+  const drop = useDroppable({ id: `drop:${id}`, data: { label } })
   return (
     <div
       ref={(el) => {
@@ -170,13 +167,14 @@ function SortableRow({ id, line, children }: { id: string; line: 'before' | 'aft
       className={cx('relative cursor-grab touch-manipulation select-none [-webkit-touch-callout:none] active:cursor-grabbing', drag.isDragging && 'opacity-40')}
     >
       {line === 'before' && <span className="pointer-events-none absolute -top-[5px] left-2 right-2 h-[2px] rounded-full bg-accent" />}
-      {children}
+      {/* the link inside is what has the focus, so it carries the instructions for moving */}
+      {children(drag.attributes['aria-describedby'])}
       {line === 'after' && <span className="pointer-events-none absolute -bottom-[5px] left-2 right-2 h-[2px] rounded-full bg-accent" />}
     </div>
   )
 }
 
-function ProjectRow({ project, tasks, events, muted }: { project: Project; tasks: Task[]; events: VisibleEvent[]; muted?: boolean }) {
+function ProjectRow({ project, tasks, events, muted, describedBy }: { project: Project; tasks: Task[]; events: VisibleEvent[]; muted?: boolean; describedBy?: string }) {
   const { t } = useTranslation()
   const rel = useRelDay()
   const locale = useLocale()
@@ -184,7 +182,7 @@ function ProjectRow({ project, tasks, events, muted }: { project: Project; tasks
   const meeting = upcomingMeetings(events, project.id, todayISO(), nowHHMM())[0]
   const open = openTasksOfProject(tasks, project.id).length
   return (
-      <Link to={`/projects/${project.id}`} draggable={false} className={`card flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2 md:px-5 md:py-4 ${muted ? 'opacity-70' : ''}`}>
+      <Link to={`/projects/${project.id}`} draggable={false} aria-describedby={describedBy} className={`card flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2 md:px-5 md:py-4 ${muted ? 'quiet' : ''}`}>
         <ProjectDot color={project.color} size={10} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">

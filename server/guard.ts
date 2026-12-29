@@ -8,7 +8,7 @@ import type { Context, Next } from 'hono'
 export const PROXY_SECRET_HEADER = 'x-zendo-proxy-secret'
 
 export function fromProxy(headers: Headers, secret?: string): boolean {
-  if (!secret) return true // local use / backwards-compatible rollout; warn in hosted mode
+  if (!secret) return true // local use; hosted, the server does not start without one (server/config.ts)
   const given = headers.get(PROXY_SECRET_HEADER)
   if (given === null) return false
   const actual = Buffer.from(given)
@@ -42,7 +42,7 @@ export interface Access {
   users: string[]
   userHeader: string
   captureToken?: string
-  /** Optional shared secret that Caddy overwrites on every upstream request. */
+  /** Shared secret that Caddy overwrites on every upstream request; required when hosted. */
   proxySecret?: string
 }
 

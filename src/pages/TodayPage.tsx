@@ -8,9 +8,10 @@ import type { VisibleEvent } from '@/store/visible'
 import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, nowHHMM, todayISO } from '@/domain/dates'
 import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
-import { Draggable, Droppable, Swipeable, collision, useDndSensors } from '@/components/dnd'
+import { Draggable, Droppable, Swipeable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
 import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, Textarea, cx, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { JoinLink } from '@/components/JoinLink'
@@ -129,7 +130,7 @@ export default function TodayPage() {
 
   return (
     // The context spans the header too: › is a drop target (next day).
-    <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
+    <DndContext accessibility={useDndAccessibility()} sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd}>
       <div className="flex flex-col md:h-[calc(100dvh-5rem)] md:min-h-[520px]">
         {/* On phones the controls (day switcher, list/timeline) stack top right, and the capacity line gets its own
             full-width row, so it never wraps next to them. On desktop it sits under the title. */}
@@ -150,7 +151,7 @@ export default function TodayPage() {
                 <ChevronLeft size={16} />
               </IconButton>
               {/* dropping a planned task on › moves it to the next day */}
-              <Droppable id="next-day" className="rounded-md" overClassName="bg-accent-soft [&>button]:text-ink">
+              <Droppable id="next-day" label={fmtDate(addDaysISO(date, 1), locale, { weekday: 'long', day: 'numeric', month: 'long' })} className="rounded-md" overClassName="bg-accent-soft [&>button]:text-ink">
                 <IconButton label="›" onClick={() => setDate(addDaysISO(date, 1))}>
                   <ChevronRight size={16} />
                 </IconButton>
@@ -169,6 +170,7 @@ export default function TodayPage() {
             </div>
           </div>
         </header>
+        <CalendarNotice />
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-8 md:grid-cols-[minmax(0,1fr)_360px] md:gap-12">
           {/* Timeline */}
@@ -193,7 +195,7 @@ export default function TodayPage() {
                       </span>
                     )}
                     <div className="absolute inset-y-0 right-0" style={{ left: LABEL_W }}>
-                      <Droppable id={`slot:${s}`} className={cx('h-full border-t', isHour ? 'border-line' : 'border-line/50')} overClassName="bg-accent-soft/60" data={{ slot: s }} />
+                      <Droppable id={`slot:${s}`} label={fmtTime(s, locale)} className={cx('h-full border-t', isHour ? 'border-line' : 'border-line/50')} overClassName="bg-accent-soft/60" />
                     </div>
                   </div>
                 )
@@ -210,7 +212,7 @@ export default function TodayPage() {
                 <div className="absolute inset-y-0 right-0 w-[62%] pl-1">
                   {timed.map((x) => (
                     <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute left-1 right-0 rounded-md" style={{ top: y(x.plannedStart!), height: Math.max(px, ((x.estimateMinutes ?? 30) / SLOT) * px) }}>
-                      <Draggable id={`task:${x.id}`} className="h-full" onClick={() => openTask(x.id)}>
+                      <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
                         <TaskBlock task={x} />
                       </Draggable>
                     </Swipeable>
@@ -234,7 +236,7 @@ export default function TodayPage() {
 
             <div>
               <SectionLabel>{t('today.plan')}</SectionLabel>
-              <Droppable id="untimed" className="min-h-[56px] rounded-xl transition-colors" overClassName="bg-accent-soft/60">
+              <Droppable id="untimed" label={t('today.plan')} className="min-h-[56px] rounded-xl transition-colors" overClassName="bg-accent-soft/60">
                 {untimed.length === 0 && timed.length === 0 ? (
                   <p className="px-1 py-2 text-[13px] text-ink-3">{t('today.emptyPlan')}</p>
                 ) : untimed.length === 0 ? (
@@ -244,7 +246,7 @@ export default function TodayPage() {
                     {untimed.map((x) => (
                       <li key={x.id}>
                         <Swipeable onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="relative rounded-lg">
-                          <Draggable id={`task:${x.id}`} className="rounded-lg" onClick={() => openTask(x.id)}>
+                          <Draggable id={`task:${x.id}`} label={x.title} className="rounded-lg" onClick={() => openTask(x.id)}>
                             <PlanRow task={x} />
                           </Draggable>
                         </Swipeable>
@@ -257,7 +259,7 @@ export default function TodayPage() {
             </div>
 
             {/* dropping a planned task here takes it off the day */}
-            <Droppable id="unplan" className="-mx-2 rounded-xl px-2 transition-colors" overClassName="bg-surface-2">
+            <Droppable id="unplan" label={t('today.candidates')} className="-mx-2 rounded-xl px-2 transition-colors" overClassName="bg-surface-2">
               <SectionLabel>
                 <button type="button" onClick={() => setCandidatesFolded(candidatesFolded ? '' : '1')} aria-expanded={!candidatesFolded} className="flex items-center gap-1 uppercase hover:text-ink">
                   {t('today.candidates')}
@@ -449,8 +451,8 @@ function EventBlock({ event, top, h, px }: { event: VisibleEvent; top: number; h
       style={{ top, height: h - 2, ...projectVars(project?.color ?? null) }}
       className={cx(
         'pointer-events-auto absolute left-0 right-0 overflow-hidden rounded-md border-l-2',
-        isBlocking(event) ? 'bg-surface-2' : 'border-dashed bg-transparent opacity-70',
-        project ? 'pc-line' : 'border-ink-3',
+        isBlocking(event) ? 'bg-surface-2' : 'quiet border-dashed bg-transparent',
+        project ? 'pc-line' : 'border-ink-3/60',
       )}
     >
       <button type="button" onClick={() => !event.masked && openEvent(event.id)} className={cx('h-full w-full px-2 py-1 text-left', canJoin && 'pr-8 md:pr-[72px]')}>

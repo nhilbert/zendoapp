@@ -5,6 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { BadRequest, type Repo, rejectInvalid, validateChanges, validateSnapshot } from './repo.ts'
 import type { Backups } from './backup.ts'
 import { type Access, guard } from './guard.ts'
+import { limitBodies } from './limits.ts'
 import { STORE_VERSION } from '../src/domain/migrations.ts'
 
 export interface AppOptions {
@@ -19,6 +20,8 @@ export interface AppOptions {
   oauth?: { routes: Hono; admin: Hono }
   /** TRMNL display plugin (server/trmnl.ts), mounted at /trmnl; it checks TRMNL's bearer token or the login itself. */
   trmnl?: Hono
+  /** Settings → TRMNL displays, under /api/trmnl. */
+  trmnlAdmin?: Hono
   /** Directory with the built client (dist). When set, the server serves the UI too. */
   staticDir?: string
   /** Public address when hosted behind a reverse proxy (ZENDO_PUBLIC_URL); its host and origin pass the guard. */
@@ -46,7 +49,7 @@ export const APP_CSP = [
   "frame-ancestors 'none'",
 ].join('; ')
 
-export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, staticDir, publicUrl, access }: AppOptions): Hono {
+export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, trmnlAdmin, staticDir, publicUrl, access }: AppOptions): Hono {
   const app = new Hono()
 
   app.use('*', async (c, next) => {
@@ -61,6 +64,7 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
 
   app.get('/api/health', (c) => c.json({ ok: true, version: STORE_VERSION, initialized: repo.isInitialized() }))
   app.use('/api/*', guard(publicUrl, access))
+  app.use('*', limitBodies())
   app.onError((err, c) => {
     if (err instanceof BadRequest) return c.json({ error: err.message }, 400)
     // The details stay in the server log; the browser learns only that it failed.
@@ -108,6 +112,7 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
   if (calendar) app.route('/api/calendar', calendar)
   if (ai) app.route('/api/ai', ai)
   if (oauth) app.route('/api/mcp', oauth.admin)
+  if (trmnlAdmin) app.route('/api/trmnl', trmnlAdmin)
   app.all('/api/*', (c) => c.json({ error: 'not_found' }, 404))
   if (mcp) app.route('/mcp', mcp)
   if (oauth) app.route('/', oauth.routes)

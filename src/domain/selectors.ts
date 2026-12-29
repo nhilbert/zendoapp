@@ -1,4 +1,4 @@
-import type { BlockSize, CalendarEvent, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
+import type { BlockSize, CalendarEvent, EventKind, HHMM, ISODate, PlanBlock, Project, Settings, Task } from './types.ts'
 import { DEFAULT_SETTINGS } from './types.ts'
 import { compareISO, daysBetween, durationMinutes, hhmmToMinutes, isHHMM, isoWeekday, toISODate } from './dates.ts'
 
@@ -147,10 +147,14 @@ export interface DayCapacity {
   blocks: { id: string; projectId: string | null; minutes: number; meetingMinutes: number }[]
 }
 
+/** A masked private meeting (visibility.ts) shows neither its kind nor its project; `cost` keeps both for the capacity. */
+export type CapacityEvent = CalendarEvent & { cost?: { kind: EventKind; projectId: string | null } }
+export const costOf = (e: CapacityEvent) => e.cost ?? { kind: e.kind, projectId: e.projectId ?? null }
+
 export function dayCapacity(
   date: ISODate,
   rawSettings: Settings,
-  events: CalendarEvent[],
+  events: CapacityEvent[],
   blocks: PlanBlock[],
   tasks: Task[],
 ): DayCapacity {
@@ -171,12 +175,12 @@ export function dayCapacity(
     // Only the overlap with the budget window counts: evening and early-morning events are free of charge.
     const dur = Math.max(0, Math.min(hhmmToMinutes(e.end), windowEnd) - Math.max(hhmmToMinutes(e.start), windowStart))
     if (dur === 0) continue
+    const { kind, projectId: key } = costOf(e)
     let cost = dur
-    if (e.kind === 'workshop') {
+    if (kind === 'workshop') {
       if (dur >= WORKSHOP_FULL_DAY_MINUTES) fullDay = true
       cost = Math.max(dur, dayLength / 2)
     }
-    const key = e.projectId ?? null
     byProject.set(key, (byProject.get(key) ?? 0) + cost)
   }
   const meetingMinutesRaw = [...byProject.values()].reduce((a, b) => a + b, 0)

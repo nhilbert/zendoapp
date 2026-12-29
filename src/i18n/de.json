@@ -397,6 +397,8 @@
     "model": "Modell",
     "data": "Daten",
     "dataHint": "Der Zendo-Server speichert alles in einer SQLite-Datenbank und legt jeden Tag eine Kopie an. Exportiere jederzeit eine JSON-Kopie.",
+    "backupLast": "Letzte Sicherungskopie: {{time}}",
+    "backupFailed": "Die letzte Sicherungskopie ist fehlgeschlagen. Der Grund steht im Protokoll des Servers.",
     "export": "JSON exportieren",
     "import": "JSON importieren",
     "sample": "Beispieldaten laden",
@@ -427,6 +429,11 @@
     "importDone": "Daten importiert.",
     "importInvalid": "Diese Datei ist kein Zendo-Export. Es wurde nichts geändert.",
     "m365NotConfigured": "Microsoft 365 ist nicht konfiguriert: MS_CLIENT_ID und MS_TENANT_ID in .env eintragen (siehe docs/outlook-setup.md) und neu starten.",
+    "m365Account": "Konto {{account}}",
+    "m365SignInAgain": "Neu anmelden",
+    "m365SignInExpired": "Die Anmeldung bei Microsoft ist abgelaufen. Bis du dich neu anmeldest, bleibt der Kalender auf dem alten Stand.",
+    "m365Unreachable": "Microsoft war nicht erreichbar. Zendo versucht es von selbst wieder.",
+    "m365Failed": "Die Synchronisierung ist fehlgeschlagen ({{error}}). Zendo versucht es von selbst wieder.",
     "aiServer": "Der Zendo-Server nutzt {{provider}} mit dem dort hinterlegten Schlüssel: {{clarifyModel}} für „Auto“ beim Klären, {{model}} für „Vorschlagen“ in der Woche. „Auto“ sendet den Eingangstext und einen Überblick über deine aktiven und geplanten Projekte (Namen, Ziele, Notizen, nächster Schritt) sowie deine offenen und kürzlich erledigten Aufgaben (Titel, Status, Daten) – keine Aufgabennotizen, keine Termine. „Vorschlagen“ sendet Projektnamen, Hauptziele, Fälligkeiten, Zahlen zur offenen Arbeit und freie Stunden pro Tag – keine Aufgaben- oder Termintitel. Privates nur, solange es angezeigt wird.",
     "aiAuto": "Beim Klären automatisch einen Vorschlag holen",
     "aiAutoHint": "Sendet jeden Eintrag (und den nächsten vorab), sobald er beim Klären erscheint – nicht erst auf „a“.",
@@ -455,7 +462,18 @@
     "importUnusable_other": "{{count}} Einträge der Datei sind fehlerhaft: {{names}}. Es wurde nichts geändert.",
     "importOffline": "Importieren geht nur mit Verbindung zum Server. Es wurde nichts geändert.",
     "importTimeout": "Der Server hat nicht rechtzeitig geantwortet. Zendo zeigt gleich den Stand, den er gespeichert hat.",
-    "importRefused": "Der Server hat den Import abgelehnt ({{error}}). Es wurde nichts geändert."
+    "importRefused": "Der Server hat den Import abgelehnt ({{error}}). Es wurde nichts geändert.",
+    "trmnl": "TRMNL-Displays",
+    "trmnlHint": "Diese Displays holen sich deinen Plan. Trennen beendet den Zugriff sofort; das Plugin entfernst du danach in TRMNL.",
+    "trmnlArmHint": "Beginne hier, bevor du das Plugin in TRMNL installierst. Danach ist eine Installation innerhalb von zehn Minuten möglich.",
+    "trmnlArmButton": "TRMNL verbinden",
+    "trmnlArmedUntil": "Eine Installation ist bis {{date}} möglich.",
+    "trmnlNone": "Kein Display verbunden.",
+    "trmnlUnconfirmed": "von TRMNL noch nicht bestätigt",
+    "trmnlLastFetch": "zuletzt abgerufen {{date}}",
+    "trmnlNeverFetched": "noch nicht abgerufen",
+    "trmnlDisconnectConfirm": "Display mit der Ansicht „{{view}}“ trennen? Es bekommt sofort keine neuen Daten mehr und muss neu installiert werden.",
+    "importTooLarge": "Diese Datei ist zu groß für den Server. Es wurde nichts geändert."
   },
   "weekday": {
     "1": "Mo",
@@ -487,6 +505,7 @@
     "project": "Privates Projekt",
     "hidden": "Privates ausgeblendet",
     "visible": "Privates sichtbar",
+    "hiddenNext": "Ein privater nächster Schritt ist ausgeblendet.",
     "privateEvent": "Privater Termin"
   },
   "sync": {
@@ -520,6 +539,7 @@
     "restore": "Wiederherstellen",
     "fine": "Gut so",
     "keptDeletedHere": "In diesem Browser gelöscht, anderswo inzwischen geändert – deshalb behalten.",
+    "replacedPrivate": "Details stehen hier, sobald Privates sichtbar ist.",
     "keptDeletedThere": "Anderswo gelöscht, in diesem Browser geändert – deshalb behalten.",
     "deleteAnyway": "Doch löschen",
     "fieldText": "Text",
@@ -551,7 +571,18 @@
     "refusedHint": "In Klammern steht, was daran nicht stimmt. Alles andere ist gespeichert. Lade sie herunter, wenn du den Inhalt noch brauchst.",
     "refusedDownload": "Als JSON herunterladen",
     "detachedTask": "Das Projekt gibt es nicht mehr. Die Aktion steht jetzt ohne Projekt bei den Routinen.",
-    "detachedEvent": "Das Projekt gibt es nicht mehr. Der Termin hat jetzt keins."
+    "detachedEvent": "Das Projekt gibt es nicht mehr. Der Termin hat jetzt keins.",
+    "conflictTooLarge": "Die Daten dieses Browsers sind zu groß für den Server. Es wurde nichts verändert."
+  },
+  "dnd": {
+    "role": "verschiebbar",
+    "instructions": "Zum Verschieben Leertaste drücken, mit den Pfeiltasten bewegen, mit Leertaste ablegen, mit Escape abbrechen.",
+    "picked": "{{item}} aufgenommen.",
+    "over": "{{item}} über „{{target}}“.",
+    "overNothing": "{{item}} über keinem Ziel.",
+    "dropped": "{{item}} abgelegt auf „{{target}}“.",
+    "droppedNothing": "{{item}} losgelassen, nichts verschoben.",
+    "cancelled": "Verschieben abgebrochen: {{item}}."
   },
   "focus": {
     "label": "Fokus",
@@ -572,6 +603,10 @@
     "notBlocked": "Im heutigen Wochenplan nicht geblockt.",
     "unavailable": "Dieses Projekt ist archiviert oder existiert nicht mehr."
   },
+  "calendarNotice": {
+    "stale": "Kalender: Stand {{time}}",
+    "signIn": "Kalender: Anmeldung abgelaufen"
+  },
   "trmnl": {
     "todos": "Aufgaben",
     "schedule": "Zeitplan",
@@ -587,6 +622,8 @@
     "viewSchedule": "Zeitplan heute",
     "viewWeek": "Woche",
     "installTitle": "Welche Ansicht soll dieses TRMNL zeigen?",
+    "installOnlyYou": "Mach nur weiter, wenn du die Installation gerade selbst in TRMNL gestartet hast: Das Display bekommt danach deinen Plan. Wenn nicht, schließe diese Seite.",
+    "notStarted": "Hier geht es nur weiter, wenn du die Verbindung in Zendo begonnen hast: Einstellungen → TRMNL-Displays → „TRMNL verbinden“, dann diese Seite neu laden. Hast du in TRMNL gerade nichts installiert, schließe diese Seite.",
     "installHint": "Private Projekte, Aufgaben und Termine zeigt das Display wie die App: Ist „Private ausblenden“ an, fehlen sie, und private Termine erscheinen nur als „Belegt“. Die Ansicht lässt sich später in TRMNL unter „Configure“ ändern.",
     "installFailed": "TRMNL hat die Installation nicht angenommen. Starte sie in TRMNL bitte noch einmal.",
     "expired": "Die Anfrage ist abgelaufen. Starte die Installation in TRMNL bitte noch einmal.",

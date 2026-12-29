@@ -40,6 +40,7 @@ import {
   visibleBlocks,
 } from '../src/domain/selectors.ts'
 import { reviewId } from '../src/domain/snapshot.ts'
+import { isPrivate, privateProjectIds, visibleData } from '../src/domain/visibility.ts'
 import { completeWithRecurrence, nextColor, uncomplete, withSingleNext } from '../src/domain/taskRules.ts'
 
 /**
@@ -148,18 +149,11 @@ export class Ops {
     }
     if (!this.hidePrivate) return data
     // Hidden records never enter `before`, so a write can neither change nor delete them (except the next-action rule, see write).
-    const hidden = new Set(data.projects.filter((p) => p.private).map((p) => p.id))
-    const hiddenTask = (t: Task) => !!t.private || (!!t.projectId && hidden.has(t.projectId))
+    const ids = privateProjectIds(data.projects)
     return {
       ...data,
-      projects: data.projects.filter((p) => !p.private),
-      tasks: data.tasks.filter((t) => !hiddenTask(t)),
-      hidden: { projects: data.projects.filter((p) => p.private), tasks: data.tasks.filter(hiddenTask) },
-      blocks: data.blocks.filter((b) => !(b.projectId && hidden.has(b.projectId))),
-      // a meeting of a private project is as private as the project, flagged or not
-      events: data.events.map((e) =>
-        e.private || (e.projectId && hidden.has(e.projectId)) ? { ...e, title: 'private', location: undefined, joinUrl: undefined, projectId: null } : e,
-      ),
+      ...visibleData(data, { hidePrivate: true, maskTitle: 'private' }),
+      hidden: { projects: data.projects.filter((p) => p.private), tasks: data.tasks.filter((t) => isPrivate(t, ids)) },
     }
   }
 
@@ -204,10 +198,14 @@ export class Ops {
     throw new BadRequest(`"${ref}" matches several projects: ${partial.map((p) => `${p.name} (${p.id})`).join(', ')}`)
   }
 
-  /** A current (not archived) project with this name, also among hidden ones, so names stay unique in the app. */
-  private nameTaken(d: Data, name: string, except?: string): boolean {
+  /**
+   * Names stay unique among current (not archived) projects, hidden ones included. While hiding, the answer is
+   * the same for every name that cannot be used and does not say that such a project exists.
+   */
+  private assertNameFree(d: Data, name: string, except?: string): void {
     const n = name.trim().toLowerCase()
-    return [...d.projects, ...d.hidden.projects].some((p) => p.id !== except && p.status !== 'archived' && p.name.toLowerCase() === n)
+    if (![...d.projects, ...d.hidden.projects].some((p) => p.id !== except && p.status !== 'archived' && p.name.toLowerCase() === n)) return
+    throw new BadRequest(this.hidePrivate ? `the name "${name}" cannot be used, choose another one` : `a project named "${name}" exists already`)
   }
 
   private assertWorkable(d: Data, projectId: string | null): void {
@@ -543,7 +541,7 @@ export class Ops {
   private buildProject(d: Data, input: ProjectInput & { name: string; nextAction?: string; tasks?: string[] }) {
     const name = input.name.trim()
     if (!name) throw new BadRequest('name required')
-    if (this.nameTaken(d, name)) throw new BadRequest(`a project named "${name}" exists already`)
+    this.assertNameFree(d, name)
     checkDate(input.dueDate, 'dueDate')
     const project: Project = {
       id: uid(),
@@ -587,7 +585,7 @@ export class Ops {
     if (input.status) changed.status = input.status
     // renamed, or back from the archive: the name must be free among current projects
     const reactivated = p.status === 'archived' && changed.status !== 'archived'
-    if ((input.name !== undefined || reactivated) && this.nameTaken(d, changed.name, p.id)) throw new BadRequest(`a project named "${changed.name}" exists already`)
+    if (input.name !== undefined || reactivated) this.assertNameFree(d, changed.name, p.id)
     if (input.color) changed.color = input.color
     if (input.private !== undefined) changed.private = input.private || undefined
     if (input.goals) changed.goals = this.goalsFrom(input.goals, p.goals)

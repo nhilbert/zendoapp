@@ -2,10 +2,12 @@ import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useStore } from '@/store/useStore'
 import { useSync } from '@/store/useSync'
+import { usePrivacy } from '@/store/visible'
 import { type CheckedSnapshot, readSnapshot } from '@/domain/snapshot'
 import { changeLocale } from '@/i18n'
 import { PRE_SYNC_BACKUP, dismissQuarantine, importSnapshot } from '@/sync/server'
 import { useLocale } from './TaskBits'
+import { BackupLine } from './BackupLine'
 import { Button, SectionLabel, cx } from './ui'
 
 function downloadJson(text: string, name: string): void {
@@ -26,6 +28,7 @@ export default function DataSection() {
   const loadSample = useStore((s) => s.loadSample)
   const clearAll = useStore((s) => s.clearAll)
   const sync = useSync()
+  const { isHidden } = usePrivacy()
   const fileRef = useRef<HTMLInputElement>(null)
   /** a readable file, waiting for the confirmation */
   const [file, setFile] = useState<CheckedSnapshot | null>(null)
@@ -63,7 +66,9 @@ export default function DataSection() {
       const text =
         code === 'backup_failed'
           ? t('sync.backupFailed')
-          : code === 'timeout'
+          : code === 'too_large'
+            ? t('settings.importTooLarge')
+            : code === 'timeout'
             ? t('settings.importTimeout')
             : code === 'service_unavailable' || code === 'login_required'
               ? t('settings.importOffline')
@@ -97,6 +102,7 @@ export default function DataSection() {
           <span className="block text-ink-3">{sync.message === 'backup_failed' ? t('sync.backupFailed') : sync.message === 'too_large' ? t('sync.tooLarge') : t('sync.errorDetail', { error: sync.message })}</span>
         )}
       </p>
+      <BackupLine />
       <input ref={fileRef} type="file" accept="application/json" className="hidden" onChange={(e) => e.target.files?.[0] && void read(e.target.files[0])} />
       <div className="flex flex-wrap gap-2">
         {(sync.status === 'signin' || sync.status === 'outdated') && (
@@ -139,7 +145,7 @@ export default function DataSection() {
             {sync.quarantine.map((q) => (
               <li key={`${q.collection}:${q.id}`} className="flex items-center gap-3 py-1.5 text-[13px]">
                 <span className="min-w-0 flex-1 truncate">
-                  {q.label || t('common.noTitle')} <span className="text-ink-3">({q.fields.join(', ')})</span>
+                  {isHidden(q.collection, q.id, q.record) ? t('privacy.private') : q.label || t('common.noTitle')} <span className="text-ink-3">({q.fields.join(', ')})</span>
                 </span>
                 <Button size="sm" variant="ghost" onClick={() => dismissQuarantine(q)}>
                   {t('common.remove')}
