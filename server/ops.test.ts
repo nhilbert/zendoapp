@@ -149,11 +149,54 @@ describe('Ops review fixes', () => {
     expect(JSON.stringify(ops.day(TODAY))).toContain('Therapy session')
   })
 
+  it('shows of a masked meeting only when it is, and still counts it like the app does', () => {
+    const { repo, ops } = setup()
+    const work = ops.projectCreate({ name: 'Work' })
+    ops.blockAdd(TODAY, 'Work', 0.5)
+    const meeting = { date: TODAY, source: 'manual', private: true, location: 'Praxis', joinUrl: 'https://zoom.us/j/1', notes: 'Diagnose' }
+    repo.applyChanges({
+      upserts: {
+        events: [
+          { ...meeting, id: 'e1', title: 'Therapy', start: '09:00', end: '10:00', kind: 'coaching', projectId: work.id },
+          { ...meeting, id: 'e2', title: 'Family day', start: '14:00', end: '15:00', kind: 'workshop' },
+        ],
+      },
+    })
+    const shown = ops.day(TODAY)
+    const day = new Ops(repo, { today: () => TODAY, now: () => '09:00', hidePrivate: true }).day(TODAY)
+    expect(day.events).toEqual([
+      { title: 'private', start: '09:00', end: '10:00', kind: 'other' },
+      { title: 'private', start: '14:00', end: '15:00', kind: 'other' },
+    ])
+    // a workshop costs half a day at least, and a project's meeting sits inside its block: both still hold
+    expect(shown.capacity!.meetingMinutes).toBeGreaterThan(120)
+    expect(day.capacity).toEqual(shown.capacity)
+  })
+
+  it('answers a name used by a hidden project like any other name that cannot be used', () => {
+    const { repo, ops } = setup()
+    ops.projectCreate({ name: 'Garden', private: true })
+    ops.projectCreate({ name: 'Office' })
+    const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
+    const answer = (fn: () => unknown) => {
+      try {
+        fn()
+      } catch (err) {
+        return (err as Error).message.replace(/"[^"]*"/, '…')
+      }
+    }
+    const taken = answer(() => hidden.projectCreate({ name: 'garden' }))
+    expect(taken).toBeTruthy()
+    expect(taken).not.toMatch(/exist|private/)
+    expect(answer(() => hidden.projectCreate({ name: 'office' }))).toBe(taken)
+    expect(answer(() => hidden.projectUpdate('Office', { name: 'Garden' }))).toBe(taken)
+  })
+
   it('keeps project names unique against hidden and current projects, preferring current over archived', () => {
     const { repo, ops } = setup()
     ops.projectCreate({ name: 'Garden', private: true })
     const hidden = new Ops(repo, { today: () => TODAY, hidePrivate: true })
-    expect(() => hidden.projectCreate({ name: 'garden' })).toThrow(/exists already/)
+    expect(() => hidden.projectCreate({ name: 'garden' })).toThrow(/cannot be used/)
     ops.projectCreate({ name: 'Workshop', status: 'archived' })
     const fresh = ops.projectCreate({ name: 'Workshop' })
     expect(ops.taskCreate({ title: 'x', project: 'Workshop' }).projectId).toBe(fresh.id)

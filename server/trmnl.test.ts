@@ -53,6 +53,14 @@ describe('TRMNL screens', () => {
     expect(markup_quadrant).not.toContain('class="z-proj"')
   })
 
+  it('a masked full-day workshop still takes the whole day', () => {
+    const events = STATE.events.map((e) => (e.id === 'ws' ? { ...e, projectId: 'home' } : e))
+    const week = (state: DisplayState) => renderScreens('week', state, TODAY, '08:15').markup
+    const markup = week({ ...STATE, events })
+    expect(markup).not.toContain('Workshop Süd')
+    expect(markup.match(/zw-long/g)?.length).toBe(week(STATE).match(/zw-long/g)?.length)
+  })
+
   it('shows private items when the app shows them', () => {
     const shown = { ...STATE, settings: { ...STATE.settings, hidePrivate: false } }
     const todos = renderScreens('todos', shown, TODAY, '08:15').markup

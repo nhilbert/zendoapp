@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { useUi } from '@/store/useUi'
-import { useStore } from '@/store/useStore'
+import { usePrivacy } from '@/store/visible'
 import { useSync, type Replaced } from '@/store/useSync'
 import { dismissReplaced, restoreReplaced } from '@/sync/server'
 import { BLOCK_SIZE_LABEL, type BlockSize } from '@/domain/types'
@@ -52,7 +52,7 @@ export default function ReplacedDialog() {
   const open = useUi((s) => s.replacedOpen)
   const close = useUi((s) => s.closeReplaced)
   const replaced = useSync((s) => s.replaced)
-  const projects = useStore((s) => s.projects)
+  const { isHidden, projectName } = usePrivacy()
   if (!open || !replaced.length) return null
 
   const day = (iso: string) => `${fmtWeekday(iso, locale)} ${fmtDate(iso, locale, { day: 'numeric', month: 'numeric' })}`
@@ -63,7 +63,7 @@ export default function ReplacedDialog() {
     if (field === 'recurrence') return tk(`recurrence.${String(v)}`)
     if (field === 'kind') return tk(`event.kinds.${String(v)}`)
     if (field === 'availability') return tk(`availability.${String(v)}`)
-    if (field === 'projectId') return projects.find((p) => p.id === v)?.name ?? ''
+    if (field === 'projectId') return projectName(String(v)) ?? ''
     if (field === 'size') return BLOCK_SIZE_LABEL[v as BlockSize] ?? String(v)
     if (field === 'estimateMinutes') return tk('common.minutes', { count: Number(v) })
     if (field === 'start' || field === 'end' || field === 'plannedStart') return fmtTime(String(v), locale)
@@ -95,9 +95,18 @@ export default function ReplacedDialog() {
       <h2 className="text-[17px] font-medium">{t('sync.replacedTitle')}</h2>
       <ul className="mt-4 flex flex-col divide-y divide-line">
         {replaced.map((r) => {
+          const itemKey = `${r.collection}:${r.id}:${r.kind}:${(r.fields ?? []).join(',')}`
+          // still counted in the quiet line, but neither its title nor its values are shown
+          if (isHidden(r.collection, r.id))
+            return (
+              <li key={itemKey} className="py-3 first:pt-0 last:pb-0">
+                <p className="text-[14px] text-ink">{t('privacy.private')}</p>
+                <p className="mt-1 text-[13px] text-ink-3">{t('sync.replacedPrivate')}</p>
+              </li>
+            )
           const old = r.kind === 'field' ? value(r, r.replaced) : ''
           return (
-            <li key={`${r.collection}:${r.id}:${r.kind}:${(r.fields ?? []).join(',')}`} className="py-3 first:pt-0 last:pb-0">
+            <li key={itemKey} className="py-3 first:pt-0 last:pb-0">
               <p className="text-[14px] text-ink">{r.label || t('common.noTitle')}</p>
               {r.kind === 'field' ? (
                 <>

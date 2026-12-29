@@ -475,6 +475,7 @@
     "project": "Privates Projekt",
     "hidden": "Privates ausgeblendet",
     "visible": "Privates sichtbar",
+    "hiddenNext": "Ein privater nächster Schritt ist ausgeblendet.",
     "privateEvent": "Privater Termin"
   },
   "sync": {
@@ -508,6 +509,7 @@
     "restore": "Wiederherstellen",
     "fine": "Gut so",
     "keptDeletedHere": "In diesem Browser gelöscht, anderswo inzwischen geändert – deshalb behalten.",
+    "replacedPrivate": "Details stehen hier, sobald Privates sichtbar ist.",
     "keptDeletedThere": "Anderswo gelöscht, in diesem Browser geändert – deshalb behalten.",
     "deleteAnyway": "Doch löschen",
     "fieldText": "Text",
