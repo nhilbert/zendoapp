@@ -102,6 +102,8 @@ describe('Ops', () => {
     expect(day.planned.map((x) => x.title)).toEqual(['Mail'])
     expect(day.suggestedFromBlocks.map((x) => x.title)).toEqual(['Write concept'])
     expect(day.capacity.blockMinutes).toBe(240)
+    // the clock of these tests stands at 09:00, an hour into the working day
+    expect(day.capacity).toMatchObject({ fromNow: true, plannedTaskMinutes: 30, freeMinutes: 510, unplannedMinutes: 360 })
     ops.blockUpdate(b.id!, { date: '2026-10-21', size: 1 })
     const week = ops.week(TODAY, 3)
     expect(week.days[1].blocks).toMatchObject([{ project: 'Active', size: 1 }])

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CalendarEvent, PlanBlock, Project, Settings, Task } from './types'
 import { DEFAULT_SETTINGS } from './types'
-import { candidatesForDay, dayCapacity, isOverplanned, leftoverTasks, sortForDay, upcomingMeetings, visibleBlocks } from './selectors'
+import { candidatesForDay, dayCapacity, dayLoad, isOverplanned, leftoverTasks, sortForDay, upcomingMeetings, visibleBlocks } from './selectors'
 import { isHHMM, isISODate, nextOccurrence } from './dates'
 
 const settings: Settings = { ...DEFAULT_SETTINGS, workdayStart: '08:00', workdayEnd: '18:00', dayCapacityHours: 8 }
@@ -296,5 +296,39 @@ describe('upcomingMeetings', () => {
     ]
     expect(upcomingMeetings(events, 'p', DATE, '10:00').map((e) => e.id)).toEqual(['running', 'allDay', 'later'])
     expect(upcomingMeetings(events, null, DATE, '10:00').map((e) => e.id)).toEqual(['none'])
+  })
+})
+
+describe('dayLoad: what is left of the day', () => {
+  const task = (p: Partial<Task>): Task => ({ id: p.id ?? 'x', title: 't', projectId: null, status: 'todo', priority: 'normal', notes: [], order: 0, createdAt: '', updatedAt: '', plannedDate: DATE, ...p })
+  const load = (now: string, events: CalendarEvent[] = [], tasks: Task[] = [], date = DATE) => dayLoad(date, { today: DATE, now }, settings, events, tasks)
+  const meetings = [ev({ start: '09:00', end: '10:00' }), ev({ start: '14:00', end: '16:00' })]
+
+  it('another day, or today before work, counts whole', () => {
+    expect(load('15:00', meetings.map((e) => ({ ...e, date: '2026-10-21' })), [task({ plannedDate: '2026-10-21', estimateMinutes: 60 })], '2026-10-21')).toEqual({ meetings: 180, planned: 60, free: 360, over: 0 })
+    expect(load('06:30', meetings, [task({ estimateMinutes: 60 })])).toEqual({ meetings: 180, planned: 60, free: 360, over: 0 })
+  })
+  it('today counts from now: past meetings are gone, a running one counts for its rest', () => {
+    expect(load('12:00', meetings)).toEqual({ meetings: 120, planned: 0, free: 240, over: 0 })
+    expect(load('15:00', meetings)).toEqual({ meetings: 60, planned: 0, free: 120, over: 0 })
+    expect(load('19:30', meetings)).toEqual({ meetings: 0, planned: 0, free: 0, over: 0 })
+  })
+  it('ticking off gives back no more than what is left of the day', () => {
+    const open = task({ estimateMinutes: 240 })
+    expect(load('16:00', [], [open])).toEqual({ meetings: 0, planned: 240, free: 0, over: 120 })
+    expect(load('16:00', [], [{ ...open, status: 'done' }])).toEqual({ meetings: 0, planned: 0, free: 120, over: 0 })
+  })
+  it('time never appears by a meeting or workshop ending', () => {
+    const day = [ev({ kind: 'workshop', start: '09:00', end: '10:00' }), ev({ start: '09:30', end: '12:00' }), ev({ kind: 'workshop', start: '12:30', end: '13:00' })]
+    let last = Infinity
+    for (let m = 6 * 60; m <= 20 * 60; m += 5) {
+      const { free } = load(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`, day)
+      expect(free).toBeLessThanOrEqual(last)
+      last = free
+    }
+  })
+  it('a fully booked day has nothing free; a day off is never too full', () => {
+    expect(load('10:00', [ev({ allDay: true })])).toMatchObject({ free: 0, over: 0 })
+    expect(load('10:00', [], [task({ plannedDate: '2026-10-24', estimateMinutes: 60 })], '2026-10-24')).toMatchObject({ planned: 60, free: 0, over: 0 })
   })
 })

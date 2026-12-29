@@ -24,6 +24,7 @@ import {
   candidatesForDay,
   compareProjects,
   dayCapacity,
+  dayLoad,
   eventsOn,
   isOpen,
   isOverplanned,
@@ -625,6 +626,7 @@ export class Ops {
     const blocks = visibleBlocks(d.blocks, d.projects, false)
     const tasks = this.workable(d)
     const cap = dayCapacity(date, d.settings, d.events, blocks, tasks)
+    const load = dayLoad(date, { today, now: this.now() }, d.settings, d.events, tasks)
     const planned = tasksPlannedOn(tasks, date).sort((a, b) => sortByTime(a, b) || sortForDay(a, b))
     const leftovers = date === today ? leftoverTasks(tasks, today) : []
     const overdue = date === today ? overdueTasks(tasks, today).filter((t) => t.plannedDate !== date) : []
@@ -636,10 +638,14 @@ export class Ops {
       isWorkDay: cap.isWorkDay,
       capacity: {
         workMinutes: cap.workMinutes,
-        meetingMinutes: cap.meetingMinutes,
         blockMinutes: cap.blockMinutes,
-        plannedTaskMinutes: cap.plannedTaskMinutes,
-        freeMinutes: cap.freeMinutes,
+        unplannedMinutes: cap.freeMinutes,
+        // the Today page's line: on today all of it counts from now on
+        fromNow: date === today || undefined,
+        meetingMinutes: load.meetings,
+        plannedTaskMinutes: load.planned,
+        freeMinutes: load.free,
+        overMinutes: load.over || undefined,
         fullDay: cap.fullDay,
         overplanned: isOverplanned(cap),
       },
@@ -676,7 +682,7 @@ export class Ops {
           meetings: events.map((e) => `${e.allDay ? 'all day' : `${e.start}–${e.end}`} ${e.title}`),
           blocks: blocksOn(blocks, date).map((b) => this.blockView(d, b)),
           plannedTasks: tasksPlannedOn(tasks, date).filter(isOpen).map((t) => t.title),
-          freeMinutes: cap.isWorkDay ? cap.freeMinutes : undefined,
+          unplannedMinutes: cap.isWorkDay ? cap.freeMinutes : undefined,
           overplanned: isOverplanned(cap) || undefined,
           fullDay: cap.fullDay || undefined,
         })

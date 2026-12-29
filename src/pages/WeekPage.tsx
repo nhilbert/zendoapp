@@ -391,7 +391,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
 
 /**
  * The day's load under the date: a small ring (meetings grey, planned blocks in their project colour with the
- * project's own meetings darker, the rest free) and the free hours next to it; amber when overplanned.
+ * project's own meetings darker, the rest unplanned) and the unplanned hours next to it; amber when overplanned.
  */
 function DayLoad({ cap }: { cap: DayCapacity }) {
   const { t } = useTranslation()
@@ -417,7 +417,7 @@ function DayLoad({ cap }: { cap: DayCapacity }) {
   stops.push(`var(--surface-3) ${at}% 100%`)
   // a ring, not a disc: the mask cuts the middle out, so today's tint and the drop highlight show through
   const hole = 'radial-gradient(farthest-side, transparent calc(100% - 4px), #000 calc(100% - 3.5px))'
-  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.free', { hours: fmtHours(cap.freeMinutes, locale) })
+  const title = over ? t('week.overplanned') : cap.fullDay ? t('week.fullDay') : t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
   return (
     <div className={cx('tnum mt-1.5 flex items-center gap-1.5 whitespace-nowrap text-[11px]', over ? 'text-amber' : 'text-ink-3')} title={title}>
       {/* the outline sits on a wrapper: the mask would cut it off the ring itself */}

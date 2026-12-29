@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Target, Video, X } from 
 import { BLOCK_SIZE_LABEL, type ISODate, type PlanBlock, type Task } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
 import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, todayISO } from '@/domain/dates'
-import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
+import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, dayLoad, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
@@ -129,11 +129,7 @@ export default function TodayPage() {
 
   const title = fmtDate(date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
 
-  const capacityLine = t('today.capacity', {
-    meetings: fmtHours(cap.meetingMinutes, locale),
-    planned: fmtHours(cap.plannedTaskMinutes, locale),
-    free: fmtHours(Math.max(0, cap.workMinutes - cap.meetingMinutes - cap.plannedTaskMinutes), locale),
-  })
+  const load = dayLoad(date, { today, now }, settings, events, tasks)
 
   return (
     // The context spans the header too: › is a drop target (next day).
@@ -146,7 +142,10 @@ export default function TodayPage() {
             <h1 className="text-[22px] font-medium leading-tight tracking-[-0.02em] md:text-[26px]">{date === today ? t('today.title') : title}</h1>
             {date === today && <span className="text-[14px] text-ink-3">{title}</span>}
           </div>
-          <p className="tnum col-span-2 mt-1 whitespace-nowrap text-[13px] text-ink-2 md:col-span-1 md:col-start-1 md:row-start-2">{capacityLine}</p>
+          <p className="tnum col-span-2 mt-1 whitespace-nowrap text-[13px] text-ink-2 md:col-span-1 md:col-start-1 md:row-start-2" title={date === today ? t('today.loadTitle') : undefined}>
+            {t('today.load', { meetings: fmtHours(load.meetings, locale), planned: fmtHours(load.planned, locale) })} ·{' '}
+            {load.over > 0 ? <span className="text-amber">{t('today.over', { hours: fmtHours(load.over, locale) })}</span> : t('today.free', { hours: fmtHours(load.free, locale) })}
+          </p>
           <div className="col-start-2 row-start-1 flex flex-col items-end gap-2 md:row-span-2 md:self-end">
             <div className="flex items-center gap-1">
               {date !== today && (

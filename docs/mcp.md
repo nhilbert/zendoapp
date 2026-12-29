@@ -207,8 +207,8 @@ Conventions:
 
 | Tool | Kind | Parameters | What it does |
 |---|---|---|---|
-| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, meeting, block and free minutes, overplanned), the day's review notes. |
-| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, free minutes, overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
+| `plan_day` | read | `date` (default today) | Calendar, blocks, planned tasks (by time), due today, overdue, left-overs from earlier days, next actions of the day's blocked projects, next chores, capacity (work, block and `unplannedMinutes` for the whole day, overplanned; `meetingMinutes`, `plannedTaskMinutes`, `freeMinutes` and, when it is too much, `overMinutes` as on the Today page: for today counted from now, marked `fromNow`), the day's review notes. |
+| `plan_week` | read | `start` (default today), `days` (1–28, default 7) | Per day: meetings, blocks, planned tasks, `unplannedMinutes` (not taken by meetings or blocks), overplanned/full day; deadlines in the range; active projects without a next action; work-week settings. |
 | `plan_add_block` | write | `date`, `project` (null = chores/admin), `size` (0.25 \| 0.5 \| 0.75 \| 1 day, default 0.5), `note` | Reserves part of a day for an active project. |
 | `plan_update_block` | destructive | `id`, `date`, `project`, `size`, `note` | Moves, resizes or reassigns a block. |
 | `plan_remove_block` | destructive | `id` | Removes a block. |

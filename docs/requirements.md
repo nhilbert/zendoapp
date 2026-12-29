@@ -94,7 +94,7 @@ Priority: **M** must, **S** should, **C** could.
 
 ### 5.7 Weekly planning (rolling two weeks)
 - **WK-1 (M) [P]** Two weeks side by side, one row per day, current week first; navigate forward/back; today highlighted.
-- **WK-2 (M) [P]** Each day shows: meetings (time, kind, title), deadlines (actions and projects), its planned blocks as chips on top, and under the date a small load ring (meetings · planned blocks · free) with the free hours next to it, amber with the excess when overplanned (owner's choice from three proposals, 2026-10-20: one element instead of a bar plus a chip row). One "+" per day adds a ½-day block or a meeting without dragging (phones, keyboard).
+- **WK-2 (M) [P]** Each day shows: meetings (time, kind, title), deadlines (actions and projects), its planned blocks as chips on top, and under the date a small load ring (meetings · planned blocks · unplanned) with the unplanned hours next to it, amber with the excess when overplanned (owner's choice from three proposals, 2026-10-20: one element instead of a bar plus a chip row). One "+" per day adds a ½-day block or a meeting without dragging (phones, keyboard).
 - **WK-3 (M) [P]** Drag a project (or "chores/admin") onto a day to create a ½-day block; click the block to cycle ¼ → ½ → ¾ → 1 day; drag blocks between days; remove.
 - **WK-4 (M) [P]** Over-capacity days are marked in amber.
 - **WK-8 (M) [P]** A block absorbs its project's meetings that day: the project consumes the larger of the block and its meetings (½ day + 1 h meeting = 4 h; ¼ day + 3 h of meetings = 3 h). Meetings without a project, or of projects without a block that day, count separately. The ring shows absorbed meeting time darker inside the project's segment; a block whose meetings exceed it shows the actual hours.
@@ -105,8 +105,8 @@ Priority: **M** must, **S** should, **C** could.
 ### 5.8 Daily planning
 - **DAY-1 (M) [P]** Today view with a timeline (working hours, extended to cover all events) in two lanes: calendar (left) and plan (right). Overlapping meetings, and overlapping timed actions, lie side by side. Left open over midnight (or a sleeping computer), Today, Week, review and focus follow to the new day; a day or week chosen by hand stays.
 - **DAY-2 (M) [P]** Candidates panel: overdue, due today, next actions of projects that have a block today, chores up next. One click adds a candidate to the day; drag into a time slot to timebox it.
-- **DAY-3 (M) [P]** Capacity line: meetings · planned · free hours for the day.
-- **DAY-4 (S) [ ]** Load warning when planned work exceeds ~70–80 % of free time (planning fallacy guard).
+- **DAY-3 (M) [P]** Capacity line: meetings · planned · free hours for the day. On today everything counts from now: "free" is the working time left minus the meetings left minus the open planned actions, so ticking off never brings back time that has passed. Other days count whole. TRMNL and MCP `plan_day` share the calculation (`dayLoad`).
+- **DAY-4 (S) [P]** Load warning: when meetings and planned actions need more than the working time (on today: than what is left of it), the capacity line says "x h too much" in amber instead of the free hours. A buffer for the planning fallacy (warning from ~70–80 %) is not included.
 - **DAY-5 (S) [ ]** "Top 3 for today" marker.
 - **DAY-6 (M) [P]** Rollover: on today, open tasks planned for earlier days are listed once under "Left over" (by priority, then oldest first; not repeated among the candidates). Per task: plan for today (time of day dropped), back to the list (plan removed), or tick off; or all at once. Nothing moves without a decision.
 - **DAY-7 (M) [P]** The day's blocks from the week plan are shown on Today: project (or chores), share of the day and effective hours, the block's note and the project meetings it contains; on work days without blocks a quiet link to the week view.

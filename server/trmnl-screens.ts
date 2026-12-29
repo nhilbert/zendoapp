@@ -6,6 +6,7 @@ import {
   candidatesForDay,
   compareProjects,
   dayCapacity,
+  dayLoad,
   eventsOn,
   isBlocking,
   isOpen,
@@ -282,13 +283,11 @@ function scheduleList(c: Ctx, maxRows: number): string {
 }
 
 function schedule(c: Ctx, narrow = false): string {
-  const cap = dayCapacity(c.today, c.d.settings, c.d.events, c.d.blocks, c.d.tasks)
+  const load = dayLoad(c.today, c, c.d.settings, c.d.events, c.d.tasks)
+  const hours = (minutes: number) => fmtHours(minutes, c.locale)
   // The Today page's capacity line, word for word.
-  const capacity = c.t('today.capacity', {
-    meetings: fmtHours(cap.meetingMinutes, c.locale),
-    planned: fmtHours(cap.plannedTaskMinutes, c.locale),
-    free: fmtHours(Math.max(0, cap.workMinutes - cap.meetingMinutes - cap.plannedTaskMinutes), c.locale),
-  })
+  const rest = load.over > 0 ? c.t('today.over', { hours: hours(load.over) }) : c.t('today.free', { hours: hours(load.free) })
+  const capacity = `${c.t('today.load', { meetings: hours(load.meetings), planned: hours(load.planned) })} · ${rest}`
   // Half a screen wide, the date would wrap: the capacity line alone.
   return (narrow ? `<div class="z-head"><span>${esc(capacity)}</span></div>` : head(longDate(c), capacity)) + scheduleTimeline(c)
 }
@@ -366,7 +365,7 @@ function dayPlan(c: Ctx, date: ISODate) {
     : isOverplanned(cap)
       ? t('week.overplanned')
       : cap.isWorkDay
-        ? t('week.free', { hours: fmtHours(cap.freeMinutes, locale) })
+        ? t('week.unplanned', { hours: fmtHours(cap.freeMinutes, locale) })
         : t('week.offDay')
   const events = eventsOn(d.events, date).filter(isBlocking)
   // All-day appointments and full-day workshops take the whole row instead of morning and afternoon.
@@ -444,7 +443,7 @@ function weekTable(c: Ctx, days: ISODate[], view: { width: number; height: numbe
 
 function weekTitle(c: Ctx, days: ISODate[]): string {
   const free = days.reduce((sum, date) => sum + dayPlan(c, date).free, 0)
-  return `${c.t('week.weekLabel', { week: isoWeekNumber(c.today) })} · ${c.t('week.free', { hours: fmtHours(free, c.locale) })} · ${updated(c)}`
+  return `${c.t('week.weekLabel', { week: isoWeekNumber(c.today) })} · ${c.t('week.unplanned', { hours: fmtHours(free, c.locale) })} · ${updated(c)}`
 }
 
 // ---------- entry ----------

@@ -79,7 +79,10 @@ describe('TRMNL screens', () => {
     expect(markup).toContain('jetzt 12:00')
     // the task and the meeting at 10:30 overlap: side by side, half the width each
     expect(markup).toMatch(/class="z-task" style="[^"]*width:calc\(50% - 4px\)"><span class="z-t">Angebot Nord/)
-    expect(markup).toContain('2,5 h Termine · 1,5 h geplant · 6 h frei')
+    // from now on: the meetings of the morning are over
+    expect(markup).toContain('1 h Termine · 1,5 h geplant · 3,5 h frei')
+    expect(renderScreens('schedule', STATE, TODAY, '07:00').markup).toContain('2,5 h Termine · 1,5 h geplant · 6 h frei')
+    expect(renderScreens('schedule', STATE, TODAY, '17:30').markup).toContain('0 h Termine · 1,5 h geplant · 1 h zu viel')
     // the short list shows what is still ahead
     expect(markup_quadrant).not.toContain('Jour fixe')
     expect(markup_quadrant).toContain('Belegt')

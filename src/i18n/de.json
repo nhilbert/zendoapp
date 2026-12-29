@@ -267,7 +267,6 @@
     "fromBlocks": "Aus dem Wochenplan",
     "chores": "Anstehende Routinen",
     "addToDay": "Für heute einplanen",
-    "capacity": "{{meetings}} Termine · {{planned}} geplant · {{free}} frei",
     "emptyPlan": "Noch nichts geplant. Zieh rechts Kandidaten herein oder drück n, um einen Gedanken zu erfassen.",
     "noCandidates": "Nichts wartet. Genieße den Freiraum.",
     "notes": "Notizen zum Tag",
@@ -288,7 +287,11 @@
     "toToday": "Für heute einplanen",
     "unplan": "Nicht heute – zurück in die Liste",
     "allToToday": "Alle für heute",
-    "allBack": "Alle zurück in die Listen"
+    "allBack": "Alle zurück in die Listen",
+    "load": "{{meetings}} Termine · {{planned}} geplant",
+    "free": "{{hours}} frei",
+    "over": "{{hours}} zu viel",
+    "loadTitle": "Ab jetzt gerechnet: restliche Arbeitszeit minus restliche Termine und offene geplante Aktionen"
   },
   "week": {
     "title": "Woche",
@@ -298,7 +301,6 @@
     "nextWeek": "Nächste Woche",
     "palette": "Projekte",
     "chores": "Routinen / Admin",
-    "free": "{{hours}} frei",
     "meetings": "{{hours}} Termine",
     "planned": "{{hours}} geplant",
     "overplanned": "überplant",
@@ -306,7 +308,7 @@
     "addMeeting": "Termin hinzufügen…",
     "clickToResize": "Klicken ändert die Größe · × entfernt",
     "offDay": "frei",
-    "capacityLegend": "Ring: grau = Termine · Farbe = geplante Arbeit, Termine des Projekts darin dunkler · daneben die freien Stunden",
+    "capacityLegend": "Ring: grau = Termine · Farbe = geplante Arbeit, Termine des Projekts darin dunkler · daneben die unverplanten Stunden",
     "fullDay": "Tag belegt",
     "fullDayShort": "belegt",
     "blockIncludes": "enthält {{hours}} Termine dieses Projekts",
@@ -324,7 +326,8 @@
     "proposalDropped_other": "{{count}} Vorschläge passten nicht in die freie Zeit und wurden weggelassen.",
     "applyProposal": "Übernehmen",
     "discardProposal": "Verwerfen",
-    "proposalError": "Kein Vorschlag: {{message}}"
+    "proposalError": "Kein Vorschlag: {{message}}",
+    "unplanned": "{{hours}} unverplant"
   },
   "event": {
     "new": "Neuer Termin",

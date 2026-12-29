@@ -192,14 +192,14 @@ export function createMcpServer(repo: Repo, options: OpsOptions = {}): McpServer
   // ---------- plan ----------
   tool(
     'plan_day',
-    'The plan of one day (default today): calendar, blocks, planned tasks, due/overdue, left-overs, suggestions, capacity.',
+    'The plan of one day (default today): calendar, blocks, planned tasks, due/overdue, left-overs, suggestions, capacity. For today meeting, free and over minutes count from now on (fromNow); unplannedMinutes is what the week plan has not blocked out.',
     { date: date.optional() },
     (a) => ops.day(a.date as string | undefined),
     'read',
   )
   tool(
     'plan_week',
-    'The rolling plan from a start day (default today) for N days (default 7): meetings, blocks, planned tasks, free time, deadlines.',
+    'The rolling plan from a start day (default today) for N days (default 7): meetings, blocks, planned tasks, time not blocked out yet (unplannedMinutes), deadlines.',
     { start: date.optional(), days: z.number().int().min(1).max(28).optional() },
     (a) => ops.week(a.start as string | undefined, a.days as number | undefined),
     'read',

@@ -19,3 +19,22 @@ test('overlapping meetings and timed tasks lie side by side and can all be opene
     await page.keyboard.press('Escape')
   }
 })
+
+test('free time on today is what is left from now, and too much shows as too much', async ({ page, zendo }) => {
+  const day = '2026-11-17' // a Tuesday
+  await zendo.change({
+    events: [event('Morgenrunde', day, '09:00', '10:00'), event('Beratung', day, '15:00', '16:00')],
+    tasks: [task('Bericht', { plannedDate: day, estimateMinutes: 120 })],
+  })
+  await page.clock.install({ time: new Date(`${day}T07:30:00+01:00`) })
+  await page.goto(`${zendo.url}/today`)
+  await expect(page.getByText('2 h Termine · 2 h geplant · 6 h frei')).toBeVisible()
+  await page.clock.setSystemTime(new Date(`${day}T14:00:00+01:00`))
+  await page.clock.runFor(61_000)
+  await expect(page.getByText(/^1 h Termine · 2 h geplant · 1 h frei/)).toBeVisible()
+  await page.clock.setSystemTime(new Date(`${day}T17:00:00+01:00`))
+  await page.clock.runFor(61_000)
+  await expect(page.getByText(/^0 h Termine · 2 h geplant · 1 h zu viel/)).toBeVisible()
+  await page.getByRole('button', { name: '›' }).click()
+  await expect(page.getByText('0 h Termine · 0 h geplant · 10 h frei')).toBeVisible()
+})
