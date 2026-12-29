@@ -247,7 +247,7 @@ const FOCUSABLE = 'a[href],button:not(:disabled),input:not(:disabled),select:not
  * The panel of a dialog: takes the focus when it opens (unless a field in it already did), keeps it while Tab is
  * pressed and gives it back to where it was. `label` names it for screen readers.
  */
-function DialogPanel({ label, covers, className, children }: { label: string; covers: boolean; className: string; children: ReactNode }) {
+function DialogPanel({ label, covers, className, children, as: Tag = 'div' }: { label: string; covers: boolean; className: string; children: ReactNode; as?: 'div' | 'aside' }) {
   const ref = useRef<HTMLDivElement>(null)
   // read before the first field of the dialog focuses itself
   const [before] = useState(() => document.activeElement as HTMLElement | null)
@@ -279,9 +279,9 @@ function DialogPanel({ label, covers, className, children }: { label: string; co
     if (dialogs.at(-1)?.panel === ref.current && document.activeElement === document.body) ref.current?.focus({ preventScroll: true })
   })
   return (
-    <div ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={cx('outline-none', className)} onMouseDown={(e) => e.stopPropagation()}>
+    <Tag ref={ref} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={cx('outline-none', className)} onMouseDown={(e) => e.stopPropagation()}>
       {children}
-    </div>
+    </Tag>
   )
 }
 
@@ -311,6 +311,7 @@ export function Drawer({ open, onClose, label, children }: { open: boolean; onCl
       <DialogPanel
         label={label}
         covers={false}
+        as="aside"
         className="fade-in absolute inset-y-0 right-0 w-full overflow-y-auto border-l border-line bg-surface p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-[var(--shadow)] md:w-[440px] md:p-6"
       >
         {children}
