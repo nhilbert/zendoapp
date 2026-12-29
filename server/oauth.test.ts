@@ -146,6 +146,51 @@ describe('OAuth for /mcp', () => {
     expect(res.status).toBe(200)
   })
 
+  it('takes at most ten redirect addresses of at most 2 KB', async () => {
+    const { app } = setup()
+    const uris = (n: number) => Array.from({ length: n }, (_, i) => `http://127.0.0.1/cb${i}`)
+    const long = (n: number) => 'http://127.0.0.1/'.padEnd(n, 'x')
+    expect((await register(app, uris(10))).status).toBe(201)
+    expect((await register(app, uris(11))).status).toBe(400)
+    expect((await register(app, [long(2048)])).status).toBe(201)
+    expect((await register(app, [long(2049)])).status).toBe(400)
+  })
+
+  it('hosted, one address registers only so many clients in ten minutes; others still can', async () => {
+    let peer = '203.0.113.7'
+    const ctx = setup({ baseUrl: new URL('https://zendo.example.com'), allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email', proxySecret: 'proxy-secret-for-test', remoteAddress: () => '172.18.0.2' })
+    // Caddy adds the client's address as the last entry; what the client itself claims comes before it.
+    const reg = (n: number) =>
+      ctx.app.request('/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'x-zendo-proxy-secret': 'proxy-secret-for-test', 'x-forwarded-for': `10.0.0.${n}, ${peer}` }, body: JSON.stringify({ redirect_uris: [CALLBACK] }) })
+    for (let i = 0; i < 20; i++) expect((await reg(i)).status).toBe(201)
+    const refused = await reg(21)
+    expect(refused.status).toBe(429)
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0)
+    peer = '160.79.104.10'
+    expect((await reg(1)).status).toBe(201)
+    peer = '203.0.113.7'
+    const now = Date.now
+    Date.now = () => now() + 11 * 60_000
+    try {
+      expect((await reg(1)).status).toBe(201)
+    } finally {
+      Date.now = now
+    }
+  })
+
+  it('hosted, a flood from one address does not drop a client that has just registered', async () => {
+    const ctx = setup({ baseUrl: new URL('https://zendo.example.com'), allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email' })
+    const reg = async (ip: string) => {
+      const res = await ctx.app.request('/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': ip }, body: JSON.stringify({ redirect_uris: [CALLBACK] }) })
+      return (await res.json()) as { client_id: string }
+    }
+    const { client_id } = await reg('160.79.104.10')
+    for (let i = 0; i < 300; i++) await reg('203.0.113.7')
+    ctx.oauth.arm('owner@example.de')
+    const q = new URLSearchParams({ response_type: 'code', client_id, redirect_uri: CALLBACK, code_challenge: 'c'.repeat(43), code_challenge_method: 'S256' })
+    expect((await ctx.app.request(`/oauth/authorize?${q}`, { headers: { host: 'zendo.example.com', 'x-auth-request-email': 'owner@example.de' } })).status).toBe(200)
+  })
+
   it('hosted, only allowed users from the login proxy header may approve', async () => {
     const ctx = setup({ baseUrl: new URL('https://zendo.example.com'), allowedUsers: ['Norman@Example.de'], userHeader: 'X-Auth-Request-Email' })
     const reg = await ctx.app.request('/oauth/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: [CALLBACK] }) })

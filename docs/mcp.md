@@ -124,6 +124,11 @@ zendo.example.com {
 	request_header -X-Auth-Request-Email
 	request_header -X-Zendo-Proxy-Secret
 
+	# Zendo limits request bodies itself; this stops large ones before they reach it
+	request_body {
+		max_size 25MB
+	}
+
 	@agent path /mcp /.well-known/oauth-protected-resource* /.well-known/oauth-authorization-server /oauth/register /oauth/token /oauth/revoke
 	handle @agent {
 		reverse_proxy zendo:5174 {
@@ -268,7 +273,8 @@ Not in cryptographic strength – both are 256-bit random values. The gain is in
 
 What OAuth adds in exposure:
 
-- Four endpoints reachable without login (metadata, register, token, revoke). They hand out nothing without your approval. Registration is open by design (Claude registers itself); idle registrations expire after 15 minutes and are capped, so a flood cannot block new connections.
+- Four endpoints reachable without login (metadata, register, token, revoke). They hand out nothing without your approval. Registration is open by design: Claude registers itself before it opens the consent page, so it cannot wait for your approval. It is bounded instead: 20 registrations per client address in ten minutes, at most 10 redirect addresses of 2 KB each, at most 100 registrations without a connection, each kept for 15 minutes. A client whose consent page is open or whose code is being exchanged is never dropped. A registration alone gives access to nothing.
+- Request bodies are limited in Zendo (16 KB for `/oauth/*` and `/trmnl/*`, 1 MB for `/mcp`, 64 KB for `/api/inbox`, 25 MB for `/api/state` and `/api/changes`; beyond that `413`), and should be in Caddy too, see [Hosting](#hosting-behind-caddy-and-oauth2-proxy).
 - **Consent phishing.** A hosted connection can only be approved once within ten minutes after you press **Connect an agent** in Zendo Settings; approval consumes the grant. A link from another person outside that window is refused. Check the destination host and approve only connections you initiated.
 - **Proxy configuration becomes part of the security.** If `/oauth/authorize` is reachable without the login, or the container port is reachable without Caddy, the e-mail header can be forged. The [checklist](#hosting-behind-caddy-and-oauth2-proxy) tests exactly this.
 
@@ -299,6 +305,7 @@ What neither protects against:
 | The container restarts again and again, log: `Zendo does not start: …` | Hosted with an incomplete setup or a token under 32 characters | Set what the log lists, the proxy secret in Caddy first ([Hosting](#hosting-behind-caddy-and-oauth2-proxy)) |
 | Log: `ZENDO_MCP_OAUTH=1 needs ZENDO_OAUTH_USERS …` | Hosted with `ZENDO_ALLOW_INSECURE=1` and without an allow-list; OAuth stays off on purpose | Set `ZENDO_OAUTH_USERS` |
 | "Invalid redirect" on the consent page | The client registered a redirect URI that is not Claude's or loopback | Add it to `ZENDO_OAUTH_REDIRECTS` if you trust that client |
+| Claude cannot register, `/oauth/register` answers `429` | More than 20 attempts from one address in ten minutes | Wait ten minutes, then connect again |
 | Claude reports `invalid_target` | The URL entered in Claude differs from `ZENDO_PUBLIC_URL` + `/mcp` (other host, `http`, trailing path) | Enter exactly `https://<ZENDO_PUBLIC_URL host>/mcp` |
 | Connector worked, now asks to sign in again | Refresh token expired (30 days unused), was revoked in Settings, or replayed | Reconnect; if you did not disconnect it, look at who else might hold the token |
 | Plan shows the wrong "today" around midnight | Container in UTC | `TZ=Europe/Berlin` |

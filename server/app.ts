@@ -5,6 +5,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { BadRequest, type Repo, validateChanges, validateSnapshot } from './repo.ts'
 import type { Backups } from './backup.ts'
 import { type Access, guard } from './guard.ts'
+import { limitBodies } from './limits.ts'
 import { STORE_VERSION } from '../src/domain/migrations.ts'
 
 export interface AppOptions {
@@ -61,6 +62,7 @@ export function createApp({ repo, backups, calendar, ai, mcp, oauth, trmnl, stat
 
   app.get('/api/health', (c) => c.json({ ok: true, version: STORE_VERSION, initialized: repo.isInitialized() }))
   app.use('/api/*', guard(publicUrl, access))
+  app.use('*', limitBodies())
   app.onError((err, c) => {
     if (err instanceof BadRequest) return c.json({ error: err.message }, 400)
     // The details stay in the server log; the browser learns only that it failed.

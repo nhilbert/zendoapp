@@ -48,7 +48,12 @@ export const ARM_TTL_MS = 10 * 60_000
 const REUSE_GRACE_MS = 30_000
 /** A registration is followed by sign-in within minutes; clients still without tokens after this are dropped. */
 const IDLE_CLIENT_TTL_MS = 15 * 60_000
-const MAX_IDLE_CLIENTS = 200
+const MAX_IDLE_CLIENTS = 100
+const MAX_REDIRECTS = 10
+const MAX_REDIRECT_LENGTH = 2048
+/** Hosted: registrations per client address and window. Claude registers once per connection attempt. */
+const REGISTER_LIMIT = 20
+const REGISTER_WINDOW_MS = 10 * 60_000
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex')
 const randomToken = () => randomBytes(32).toString('base64url')
@@ -125,6 +130,7 @@ export class OAuthServer {
   private armed = new Map<string, number>()
   private pending = new Map<string, AuthRequest & { expires: number }>()
   private codes = new Map<string, AuthRequest & { expires: number }>()
+  private registrations = new Map<string, { count: number; until: number }>()
 
   constructor(db: DatabaseSync, cfg: OAuthConfig) {
     this.db = db
@@ -223,6 +229,24 @@ export class OAuthServer {
     }
   }
 
+  /**
+   * Seconds to wait when this address registered too often, else 0. Registration cannot wait for the owner's
+   * approval (Claude registers first and only then opens the page that asks for it), so it is bounded instead:
+   * one address alone can neither fill the database nor push out a client that is about to sign in.
+   */
+  private registerWait(c: Context): number {
+    if (this.local) return 0
+    // Behind Caddy every connection comes from Caddy; it appends the client's address as the last entry.
+    const forwarded = fromProxy(c.req.raw.headers, this.cfg.proxySecret) ? c.req.header('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined
+    const address = forwarded || this.cfg.remoteAddress(c) || 'unknown'
+    const now = Date.now()
+    for (const [k, v] of this.registrations) if (v.until <= now) this.registrations.delete(k)
+    const seen = this.registrations.get(address) ?? { count: 0, until: now + REGISTER_WINDOW_MS }
+    if (seen.count >= REGISTER_LIMIT) return Math.ceil((seen.until - now) / 1000)
+    this.registrations.set(address, { ...seen, count: seen.count + 1 })
+    return 0
+  }
+
   // ---------- storage ----------
 
   private client(id: string | undefined): Client | null {
@@ -305,10 +329,15 @@ export class OAuthServer {
     )
 
     app.post('/oauth/register', async (c) => {
+      const wait = this.registerWait(c)
+      if (wait) return c.json({ error: 'temporarily_unavailable', error_description: 'too many registrations, try again later' }, 429, { 'Retry-After': String(wait) })
       const body = (await c.req.json().catch(() => null)) as { redirect_uris?: unknown; client_name?: unknown } | null
       const uris = body?.redirect_uris
       if (!Array.isArray(uris) || !uris.length || !uris.every((u) => typeof u === 'string')) {
         return c.json({ error: 'invalid_redirect_uri', error_description: 'redirect_uris required' }, 400)
+      }
+      if (uris.length > MAX_REDIRECTS || (uris as string[]).some((u) => u.length > MAX_REDIRECT_LENGTH)) {
+        return c.json({ error: 'invalid_redirect_uri', error_description: `at most ${MAX_REDIRECTS} redirect_uris of at most ${MAX_REDIRECT_LENGTH} characters` }, 400)
       }
       const bad = (uris as string[]).filter((u) => !this.redirectAllowed(u))
       if (bad.length) return c.json({ error: 'invalid_redirect_uri', error_description: `not allowed: ${bad.join(', ')}` }, 400)
