@@ -202,7 +202,8 @@ export default function EventDialog() {
         </Field>
         {error && <p className="text-[12px] text-rose">{error}</p>}
         <div className="mt-2 flex items-center justify-between">
-          {existing && !imported ? (
+          {/* a calendar synced from Outlook would bring it back; a file is only read when it is imported */}
+          {existing && existing.source !== 'm365' ? (
             <Button
               variant="danger"
               size="sm"

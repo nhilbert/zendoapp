@@ -90,7 +90,7 @@ interface State {
   addEvent: (input: Omit<CalendarEvent, 'id' | 'source'> & { source?: CalendarEvent['source'] }) => CalendarEvent
   updateEvent: (id: string, patch: Partial<CalendarEvent>) => void
   deleteEvent: (id: string) => void
-  /** Replaces the previous import of that source: its old events are dropped, the new ones added (kind/project overrides survive). */
+  /** Replaces the previous import of that source: its old events are dropped, the new ones added (kind/project overrides survive, and from a file so do meetings with notes). */
   importEvents: (events: CalendarEvent[], source: 'ics' | 'm365') => { total: number; kept: number; removed: number }
   /** Link every meeting of an Outlook series to a project (null: unlink); new occurrences follow on sync (CAL-10). */
   linkSeries: (seriesId: string, projectId: string | null) => void
@@ -308,7 +308,7 @@ export const useStore = create<State>()(
       importEvents: (incoming, source) => {
         let result = { total: 0, kept: 0, removed: 0 }
         set((s) => {
-          const { events, ...counts } = mergeImportedEvents(s.events.filter((e) => e.source === source), incoming.map((ev) => ({ ...ev, source })), { projects: s.projects })
+          const { events, ...counts } = mergeImportedEvents(s.events.filter((e) => e.source === source), incoming.map((ev) => ({ ...ev, source })), { projects: s.projects, keepNotes: source === 'ics' })
           result = counts
           return { events: [...s.events.filter((e) => e.source !== source), ...events] }
         })
