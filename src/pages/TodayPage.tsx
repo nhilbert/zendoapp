@@ -5,7 +5,7 @@ import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from 
 import { ChevronLeft, ChevronRight, Lock, MapPin, Plus, Target, Video, X } from 'lucide-react'
 import { BLOCK_SIZE_LABEL, type ISODate, type PlanBlock, type Task } from '@/domain/types'
 import type { VisibleEvent } from '@/store/visible'
-import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, nowHHMM, todayISO } from '@/domain/dates'
+import { addDaysISO, addMinutes, compareISO, durationMinutes, fmtDate, fmtHours, fmtTime, hhmmToMinutes, isISODate, minutesToHHMM, todayISO } from '@/domain/dates'
 import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, eventsOn, isBlocking, isOpen, leftoverTasks, projectsWithoutNextAction, safeTimes, sortByTime, sortForDay, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
@@ -14,6 +14,7 @@ import { Draggable, Droppable, Swipeable, collision, useDndSensors } from '@/com
 import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
 import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { Journal } from '@/components/Journal'
+import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 import { joinUrlOf } from '@/domain/meeting'
 
@@ -26,11 +27,15 @@ export default function TodayPage() {
   const { t } = useTranslation()
   const locale = useLocale()
   const [params, setParams] = useSearchParams()
-  const today = todayISO()
+  const { today, now } = useNow()
   // a mangled ?date= falls back to today instead of breaking the page
   const asked = params.get('date')
   const date = asked && isISODate(asked) ? asked : today
   const setDate = (d: ISODate) => setParams(d === today ? {} : { date: d })
+  // "Today" is the page without a date, so that it follows to the new day; a link naming today means the same.
+  useEffect(() => {
+    if (asked === today) setParams({}, { replace: true })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const tasks = useVisibleTasks()
   const allTasks = useStore((s) => s.tasks)
@@ -209,8 +214,8 @@ export default function TodayPage() {
                     </Swipeable>
                   ))}
                 </div>
-                {date === today && hhmmToMinutes(nowHHMM()) >= gridStart && hhmmToMinutes(nowHHMM()) <= gridEnd && (
-                  <div className="absolute left-0 right-0 flex items-center" style={{ top: y(nowHHMM()) }}>
+                {date === today && hhmmToMinutes(now) >= gridStart && hhmmToMinutes(now) <= gridEnd && (
+                  <div className="absolute left-0 right-0 flex items-center" style={{ top: y(now) }}>
                     <span className="-ml-1 h-1.5 w-1.5 rounded-full bg-rose" />
                     <span className="h-px flex-1 bg-rose/60" />
                   </div>
@@ -530,7 +535,8 @@ function QuickAdd({ date, isToday }: { date: ISODate; isToday: boolean }) {
     <form
       onSubmit={(e) => {
         e.preventDefault()
-        if (value.trim()) addTask({ title: value, projectId: null, status: 'next', plannedDate: date })
+        // the day it is now, not the one it was when the field was drawn
+        if (value.trim()) addTask({ title: value, projectId: null, status: 'next', plannedDate: isToday ? todayISO() : date })
         setValue('')
       }}
       className="flex items-center gap-3 px-2"

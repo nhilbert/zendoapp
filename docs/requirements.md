@@ -103,7 +103,7 @@ Priority: **M** must, **S** should, **C** could.
 - **WK-7 (C) [P]** AI proposal of a week allocation from deadlines, open work and free capacity (AI-4).
 
 ### 5.8 Daily planning
-- **DAY-1 (M) [P]** Today view with a timeline (working hours, extended to cover all events) in two lanes: calendar (left) and plan (right).
+- **DAY-1 (M) [P]** Today view with a timeline (working hours, extended to cover all events) in two lanes: calendar (left) and plan (right). Left open over midnight (or a sleeping computer), Today, Week, review and focus follow to the new day; a day or week chosen by hand stays.
 - **DAY-2 (M) [P]** Candidates panel: overdue, due today, next actions of projects that have a block today, chores up next. One click adds a candidate to the day; drag into a time slot to timebox it.
 - **DAY-3 (M) [P]** Capacity line: meetings · planned · free hours for the day.
 - **DAY-4 (S) [ ]** Load warning when planned work exceeds ~70–80 % of free time (planning fallacy guard).

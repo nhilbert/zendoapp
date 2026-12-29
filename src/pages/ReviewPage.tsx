@@ -2,13 +2,14 @@ import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Task } from '@/domain/types'
-import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate, todayISO } from '@/domain/dates'
+import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, overdueTasks, plannedVsActual, projectsWithoutNextAction, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
 import { useUi } from '@/store/useUi'
 import { Button, Checkbox, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
 import { Journal } from '@/components/Journal'
+import { useToday } from '@/components/useNow'
 import { ProjectChip, ProjectDot, TaskMeta, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
 
 type Mode = 'daily' | 'weekly'
@@ -17,9 +18,15 @@ export default function ReviewPage() {
   const { t } = useTranslation()
   const [params, setParams] = useSearchParams()
   const mode = (params.get('mode') as Mode) || 'daily'
-  const today = todayISO()
+  const today = useToday()
   const date = params.get('date') ?? today
-  const set = (next: { mode?: Mode; date?: string }) => setParams({ mode: next.mode ?? mode, date: next.date ?? date })
+  // The current day or week goes without a date, so that the page follows to the new one.
+  const set = (next: { mode?: Mode; date?: string }) => {
+    const m = next.mode ?? mode
+    const d = next.date ?? date
+    const current = m === 'weekly' ? startOfWeekISO(d) === startOfWeekISO(today) : d === today
+    setParams(current ? { mode: m } : { mode: m, date: d })
+  }
 
   return (
     <div className="mx-auto max-w-3xl">
@@ -28,7 +35,7 @@ export default function ReviewPage() {
         right={
           <Segmented<Mode>
             value={mode}
-            onChange={(m) => set({ mode: m, date: m === 'weekly' ? startOfWeekISO(date) : date })}
+            onChange={(m) => set({ mode: m })}
             options={[
               { value: 'daily', label: t('review.daily') },
               { value: 'weekly', label: t('review.weekly') },
@@ -86,7 +93,7 @@ function TaskList({ items, empty }: { items: Task[]; empty?: string }) {
 function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   const tasks = useVisibleTasks()
   const allTasks = useStore((s) => s.tasks)
   const events = useVisibleEvents()
@@ -187,7 +194,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
 function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) => void }) {
   const { t } = useTranslation()
   const locale = useLocale()
-  const today = todayISO()
+  const today = useToday()
   const tasks = useVisibleTasks()
   const allTasks = useStore((s) => s.tasks)
   const projects = useVisibleProjects()
