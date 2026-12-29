@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { type AddressInfo, connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -78,3 +79,31 @@ describe('the server', () => {
     rmSync(dir, { recursive: true })
   }, 20_000)
 })
+
+it('stops within Docker’s ten seconds and closes the database although a connection stays open', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'zendo-stop-'))
+  const root = fileURLToPath(new URL('..', import.meta.url))
+  const port = await new Promise<number>((resolve) => {
+    const s = createServer().listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as AddressInfo
+      s.close(() => resolve(port))
+    })
+  })
+  const p = spawn(process.execPath, ['--no-warnings', 'server/index.ts'], { cwd: root, env: { PATH: process.env.PATH, ZENDO_ENV_FILE: '', ZENDO_PORT: String(port), ZENDO_DATA_DIR: dir } })
+  try {
+    const exit = new Promise((resolve) => p.once('exit', (code, signal) => resolve(code ?? signal)))
+    await new Promise<void>((resolve) => p.stdout.on('data', (d) => String(d).includes('Zendo server on') && resolve()))
+    const silent = connect(port, '127.0.0.1')
+    silent.on('error', () => {})
+    await new Promise<void>((resolve) => silent.once('connect', () => resolve()))
+    p.kill('SIGTERM')
+    const giveUp = setTimeout(() => p.kill('SIGKILL'), 9000)
+    expect(await exit).toBe(0)
+    clearTimeout(giveUp)
+    silent.destroy()
+    expect(readdirSync(dir).filter((f) => f.startsWith('zendo.db'))).toEqual(['zendo.db'])
+  } finally {
+    p.kill('SIGKILL')
+    rmSync(dir, { recursive: true, force: true })
+  }
+}, 20_000)

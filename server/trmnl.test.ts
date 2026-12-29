@@ -208,9 +208,9 @@ describe('TRMNL plugin flow', () => {
 
 
   it('requires a shared proxy secret on hosted TRMNL approval pages', async () => {
-    const ctx = setup({ allowedUsers: ['norman@example.de'], userHeader: 'x-auth-request-email', proxySecret: 'shared-test-secret' })
-    const headers = { ...host, 'x-auth-request-email': 'norman@example.de' }
-    ctx.trmnl.arm('norman@example.de')
+    const ctx = setup({ allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email', proxySecret: 'shared-test-secret' })
+    const headers = { ...host, 'x-auth-request-email': 'owner@example.de' }
+    ctx.trmnl.arm('owner@example.de')
     const url = `/trmnl/install?code=abc&installation_callback_url=${encodeURIComponent(callback)}`
     expect((await ctx.app.request(url, { headers })).status).toBe(403)
     expect((await ctx.app.request(url, { headers: { ...headers, 'x-zendo-proxy-secret': 'bad' } })).status).toBe(403)
@@ -218,12 +218,12 @@ describe('TRMNL plugin flow', () => {
   })
 
   it('lets only the signed-in owner install, and only back to TRMNL', async () => {
-    const hosted = setup({ allowedUsers: ['norman@example.de'], userHeader: 'x-auth-request-email' })
+    const hosted = setup({ allowedUsers: ['owner@example.de'], userHeader: 'x-auth-request-email' })
     expect((await hosted.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: host })).status).toBe(403)
     const other = { ...host, 'x-auth-request-email': 'other@example.de' }
     expect((await hosted.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: other })).status).toBe(403)
-    hosted.trmnl.arm('norman@example.de')
-    expect((await install(hosted.app, 'a', 'week', { ...host, 'x-auth-request-email': 'norman@example.de' })).status).toBe(302)
+    hosted.trmnl.arm('owner@example.de')
+    expect((await install(hosted.app, 'a', 'week', { ...host, 'x-auth-request-email': 'owner@example.de' })).status).toBe(302)
 
     const local = setup({ remoteAddress: () => '192.168.1.20' })
     expect((await local.app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers: host })).status).toBe(403)
@@ -234,9 +234,9 @@ describe('TRMNL plugin flow', () => {
   })
 
   describe('hosted, only after the owner started it in Settings', () => {
-    const owner = { ...host, 'x-auth-request-email': 'norman@example.de' }
+    const owner = { ...host, 'x-auth-request-email': 'owner@example.de' }
     const api = { ...owner, 'x-zendo': '1' }
-    const hosted = () => setup({ allowedUsers: ['norman@example.de', 'second@example.de'], userHeader: 'x-auth-request-email' })
+    const hosted = () => setup({ allowedUsers: ['owner@example.de', 'second@example.de'], userHeader: 'x-auth-request-email' })
     const page = (app: ReturnType<typeof setup>['app'], headers = owner) => app.request(`/trmnl/install?code=a&installation_callback_url=${encodeURIComponent(callback)}`, { headers })
     const requestId = async (res: Response) => /name="request" value="([^"]+)"/.exec(await res.text())![1]
     const pick = (app: ReturnType<typeof setup>['app'], request: string, headers = owner) =>
@@ -256,7 +256,7 @@ describe('TRMNL plugin flow', () => {
 
     it('one start is good for one installation', async () => {
       const { app, exchanged, trmnl } = hosted()
-      trmnl.arm('norman@example.de')
+      trmnl.arm('owner@example.de')
       const [first, second] = [await requestId(await page(app)), await requestId(await page(app))]
       const answers = await Promise.all([pick(app, first), pick(app, second)])
       expect(answers.map((r) => r.status).sort()).toEqual([302, 403])
@@ -267,7 +267,7 @@ describe('TRMNL plugin flow', () => {
     it('the choice counts only from the user who opened the page, once, and in time', async () => {
       const { app, exchanged, trmnl } = hosted()
       const second = { ...host, 'x-auth-request-email': 'second@example.de' }
-      trmnl.arm('norman@example.de')
+      trmnl.arm('owner@example.de')
       trmnl.arm('second@example.de')
       // somebody else's page does not work for the owner, nor an invented request
       expect((await pick(app, await requestId(await page(app, second)))).status).toBe(403)
@@ -282,7 +282,7 @@ describe('TRMNL plugin flow', () => {
         Date.now = now
       }
       expect(exchanged).toEqual([])
-      trmnl.arm('norman@example.de')
+      trmnl.arm('owner@example.de')
       expect((await pick(app, id)).status).toBe(400) // used up by the attempt above
       const fresh = await requestId(await page(app))
       expect((await pick(app, fresh)).status).toBe(302)
@@ -319,12 +319,12 @@ describe('TRMNL plugin flow', () => {
   })
 
   it('refuses an installation completed by a foreign TRMNL account', async () => {
-    const { app } = setup({ accounts: ['norman@example.de'] })
+    const { app } = setup({ accounts: ['owner@example.de'] })
     await install(app, 'x', 'todos')
     const res = await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'mallory@example.com', uuid: 'u9' } }) })
     expect(res.status).toBe(403)
     expect((await markup(app, 'token-x')).status).toBe(401)
     // even a later confirmation by the right account does not revive it
-    expect((await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'norman@example.de' } }) })).status).toBe(401)
+    expect((await app.request('/trmnl/installed', { method: 'POST', headers: bearer('token-x'), body: JSON.stringify({ user: { email: 'owner@example.de' } }) })).status).toBe(401)
   })
 })
