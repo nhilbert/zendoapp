@@ -55,7 +55,7 @@ export default function SyncConflictDialog() {
     )
   }
   return (
-    <Modal open onClose={() => {}} label={t('sync.conflictTitle')} width="max-w-xl">
+    <Modal open label={t('sync.conflictTitle')} width="max-w-xl">
       <h2 className="text-[17px] font-medium">{t('sync.conflictTitle')}</h2>
       <p className="mt-2 text-[14px] leading-relaxed text-ink-2">
         {conflict.reason === 'database' ? t('sync.conflictDatabase') : conflict.reason === 'import' ? t('sync.conflictImport') : t('sync.conflictBody')}

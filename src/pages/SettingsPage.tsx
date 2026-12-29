@@ -169,7 +169,7 @@ export default function SettingsPage() {
                   key={d}
                   type="button"
                   onClick={() => toggleDay(d)}
-                  className={cx('h-8 w-10 rounded-lg border text-[12px] transition-colors', settings.workDays.includes(d) ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-3 hover:bg-surface-2')}
+                  className={cx('touch-size h-8 w-10 rounded-lg border text-[12px] transition-colors', settings.workDays.includes(d) ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-3 hover:bg-surface-2')}
                 >
                   {t(`weekday.${d}` as 'weekday.1')}
                 </button>

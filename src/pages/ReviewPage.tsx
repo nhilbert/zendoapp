@@ -1,16 +1,16 @@
 import { Link, useSearchParams } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import type { Task } from '@/domain/types'
 import { addDaysISO, daysBetween, fmtDate, fmtHours, fmtTime, fmtWeekday, isoWeekNumber, rangeISO, startOfWeekISO, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, overdueTasks, plannedVsActual, projectsWithoutNextAction, sortTasks, tasksPlannedOn } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
+import { Button, IconButton, PageHeader, SectionLabel, Segmented, cx } from '@/components/ui'
 import { Journal } from '@/components/Journal'
 import { useToday } from '@/components/useNow'
-import { ProjectChip, ProjectDot, TaskMeta, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
+import { ProjectChip, ProjectDot, TaskMeta, TickBox, projectVars, useLocale, useProjectMap, useRelDay } from '@/components/TaskBits'
 
 type Mode = 'daily' | 'weekly'
 
@@ -70,18 +70,17 @@ function Nav({ label, onPrev, onNext, onToday }: { label: string; onPrev: () => 
   )
 }
 
-function TaskList({ items, empty }: { items: Task[]; empty?: string }) {
+function TaskList({ items, empty }: { items: ListedTask[]; empty?: string }) {
   const { t } = useTranslation()
   const openTask = useUi((s) => s.openTask)
-  const completeTask = useStore((s) => s.completeTask)
   if (items.length === 0) return <p className="text-[13px] text-ink-3">{empty ?? t('review.nothing')}</p>
   return (
     <ul className="flex flex-col">
       {items.map((x) => (
-        <li key={x.id} className="flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-          <Checkbox checked={x.status === 'done'} onChange={(v) => completeTask(x.id, v)} label={t('task.tickOff', { title: x.title })} className="mt-[3px]" />
-          <button type="button" onClick={() => openTask(x.id)} className="min-w-0 flex-1 text-left">
-            <div className={cx('text-[14px] wrap-anywhere', x.status === 'done' && 'strike')}>{x.title}</div>
+        <li key={x.id} className="touch-row touch-row-top flex items-start gap-3 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+          <TickBox task={x} className="mt-[3px]" />
+          <button type="button" onClick={() => openTask(x.id)} className="hit min-w-0 flex-1 text-left">
+            <div className={cx('text-[14px] wrap-anywhere', isTicked(x) && 'strike')}>{x.title}</div>
             <TaskMeta task={x} className="mt-0.5" />
           </button>
         </li>
@@ -154,7 +153,7 @@ function Daily({ date, setDate }: { date: string; setDate: (d: string) => void }
       </div>
 
       <div>
-        <SectionLabel right={<Link to={`/today?date=${tomorrow}`} className="text-[12px] text-ink-2 hover:text-ink">{t('review.openToday')} →</Link>}>
+        <SectionLabel right={<Link to={`/today?date=${tomorrow}`} className="hit text-[12px] text-ink-2 hover:text-ink">{t('review.openToday')} →</Link>}>
           {t('review.tomorrow')} · {fmtWeekday(tomorrow, locale)} {fmtDate(tomorrow, locale)}
         </SectionLabel>
         {tomorrowEvents.length + tomorrowTasks.length + tomorrowBlocks.length === 0 ? (
@@ -215,7 +214,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
       <Nav label={label} onPrev={() => setMonday(addDaysISO(monday, -7))} onNext={() => setMonday(addDaysISO(monday, 7))} onToday={monday !== startOfWeekISO(today) ? () => setMonday(startOfWeekISO(today)) : undefined} />
 
       <div>
-        <SectionLabel right={<Link to="/week" className="text-[12px] text-ink-2 hover:text-ink">{t('review.openWeek')} →</Link>}>
+        <SectionLabel right={<Link to="/week" className="hit text-[12px] text-ink-2 hover:text-ink">{t('review.openWeek')} →</Link>}>
           {t('review.plannedVsActual')} · {t('review.done', { count: doneCount })}
         </SectionLabel>
         {rows.length === 0 ? (
@@ -253,7 +252,7 @@ function Weekly({ monday, setMonday }: { monday: string; setMonday: (d: string) 
             <ul className="flex flex-col gap-1 text-[13px]">
               {missing.map((p) => (
                 <li key={p.id}>
-                  <Link to={`/projects/${p.id}`} className="flex items-center gap-2 text-amber hover:underline">
+                  <Link to={`/projects/${p.id}`} className="hit flex items-center gap-2 text-amber hover:underline">
                     <ProjectDot color={p.color} /> {p.name}
                   </Link>
                 </li>

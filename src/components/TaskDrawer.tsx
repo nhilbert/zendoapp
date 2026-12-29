@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Trash2, X } from 'lucide-react'
 import type { Priority, Recurrence, Task, TaskStatus } from '@/domain/types'
@@ -28,11 +28,18 @@ export default function TaskDrawer() {
   const [note, setNote] = useState('')
   // A move switched to "from now on" here: kept so that it can be switched back while the drawer is open.
   const [once, setOnce] = useState<Pick<Task, 'regularDates' | 'recurrenceAnchor'> | null>(null)
-  // an unsent note belongs to the task it was typed for
+  // A note belongs to the task it was typed for: closed without Enter ("back", a swipe), it is kept there.
+  const typed = useRef('')
   useEffect(() => {
-    setNote('')
+    typed.current = note
+  })
+  useEffect(() => {
     setOnce(null)
-  }, [taskId])
+    return () => {
+      if (taskId && typed.current.trim()) addTaskNote(taskId, typed.current)
+      setNote('')
+    }
+  }, [taskId, addTaskNote])
 
   if (!task) return null
 
@@ -181,10 +188,8 @@ export default function TaskDrawer() {
           <form
             onSubmit={(e) => {
               e.preventDefault()
-              if (note.trim()) {
-                addTaskNote(task.id, note)
-                setNote('')
-              }
+              if (note.trim()) addTaskNote(task.id, note)
+              setNote('')
             }}
           >
             <Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('task.addNote')} />

@@ -412,7 +412,7 @@ export default function ClarifyPage() {
               type="button"
               onClick={() => own('estimate', setEstimate)(estimate === m ? undefined : m)}
               className={cx(
-                'h-7 rounded-full border px-2.5 text-[12px] transition-colors',
+                'touch-size h-7 rounded-full border px-2.5 text-[12px] transition-colors',
                 estimate === m ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
               )}
             >

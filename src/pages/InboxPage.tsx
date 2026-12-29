@@ -82,7 +82,7 @@ export default function InboxPage() {
                     type="button"
                     onClick={() => setEditing(item.id)}
                     title={t('inbox.editHint')}
-                    className="w-full whitespace-pre-wrap text-left wrap-anywhere text-[15px] leading-relaxed"
+                    className="hit w-full whitespace-pre-wrap text-left wrap-anywhere text-[15px] leading-relaxed"
                   >
                     {item.text}
                   </button>

@@ -679,6 +679,22 @@
     "deleted": "Deleted: {{name}}",
     "action": "Undo",
     "shortcut": "Undo (Ctrl/⌘ + Z)",
-    "privateItem": "private item"
+    "privateItem": "private item",
+    "done": "Done: {{name}}",
+    "planned": "Planned: {{name}}",
+    "moved": "Moved: {{name}}",
+    "unplanned": "Off the plan: {{name}}",
+    "tasks_one": "{{count}} action",
+    "tasks_other": "{{count}} actions"
+  },
+  "swipe": {
+    "tomorrow": "Tomorrow",
+    "nextDay": "Next day",
+    "unplan": "Off the plan"
+  },
+  "discard": {
+    "question": "Discard your changes?",
+    "discard": "Discard",
+    "keep": "Keep editing"
   }
 }

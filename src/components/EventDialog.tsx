@@ -37,6 +37,8 @@ export default function EventDialog() {
   const [draft, setDraft] = useState<Draft>(EMPTY)
   const options = useProjectOptions(draft.projectId)
   const { projectName } = usePrivacy()
+  /** as it was when the dialog opened: closing without saving asks only when something changed */
+  const [opened, setOpened] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [scope, setScope] = useState<SeriesScope>('series')
   const seriesProject = existing?.seriesId ? projects.find((p) => p.meetingSeries?.includes(existing.seriesId!)) : undefined
@@ -45,13 +47,17 @@ export default function EventDialog() {
   // record meanwhile, which would throw away what is being typed.
   useEffect(() => {
     if (!ui) return
+    const start = (d: Draft) => {
+      setDraft(d)
+      setOpened(JSON.stringify(d))
+    }
     setError(null)
     if (existing) {
-      setDraft({ ...existing })
+      start({ ...existing })
       // A meeting that follows its series changes the series by default; an exception changes only itself.
       setScope((existing.projectId ?? null) === (seriesProject?.id ?? null) ? 'series' : 'one')
     } else {
-      setDraft({ ...EMPTY, date: todayISO(), ...ui.draft })
+      start({ ...EMPTY, date: todayISO(), ...ui.draft })
     }
   }, [ui, existing?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -92,7 +98,7 @@ export default function EventDialog() {
   }
 
   return (
-    <Modal open onClose={close} label={existing ? existing.title || t('common.noTitle') : t('event.new')}>
+    <Modal open onClose={close} unsaved={JSON.stringify(draft) !== opened} label={existing ? existing.title || t('common.noTitle') : t('event.new')}>
       <form
         onSubmit={(e) => {
           e.preventDefault()

@@ -4,6 +4,7 @@ import { Clock, Hourglass, Lock, Repeat } from 'lucide-react'
 import type { ISODate, Project, ProjectColor, Task } from '@/domain/types'
 import { compareISO, fmtDate, fmtWeekday } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
+import { type ListedTask, isTicked, tick } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { Button, Checkbox, Chip, DateInput, cx } from './ui'
 import { useToday } from './useNow'
@@ -87,7 +88,7 @@ export function PlannedDateInput({ value, onChange }: { value: string; onChange:
         aria-label={t('today.addToDay')}
         title={t('today.addToDay')}
         onClick={() => onChange(isToday ? '' : today)}
-        className={cx('h-7 shrink-0 rounded-full border px-2.5 text-[12px] transition-colors', isToday ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2')}
+        className={cx('touch-size h-7 shrink-0 rounded-full border px-2.5 text-[12px] transition-colors', isToday ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2')}
       >
         {t('common.today')}
       </button>
@@ -161,16 +162,21 @@ export function TaskMeta({ task, hideProject, hidePlanned, className }: { task: 
   )
 }
 
-/** A task in a project's list: tick off, open, and – when offered – make it the next action. */
-export function TaskRow({ task, onMakeNext }: { task: Task; onMakeNext?: () => void }) {
+/** The circle that ticks an action off. The action stays in its place for a moment; tapped again it is open as before. */
+export function TickBox({ task, className }: { task: ListedTask; className?: string }) {
   const { t } = useTranslation()
-  const completeTask = useStore((s) => s.completeTask)
+  return <Checkbox checked={isTicked(task)} onChange={(v) => tick(task.id, v)} label={t('task.tickOff', { title: task.title })} className={className} />
+}
+
+/** A task in a project's list: tick off, open, and – when offered – make it the next action. */
+export function TaskRow({ task, onMakeNext }: { task: ListedTask; onMakeNext?: () => void }) {
+  const { t } = useTranslation()
   const openTask = useUi((s) => s.openTask)
   return (
-    <li className="group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[3px]" />
-      <button type="button" onClick={() => openTask(task.id)} className="min-w-0 flex-1 text-left">
-        <div className={cx('text-[14px] wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
+    <li className="touch-row touch-row-top group flex items-start gap-3 rounded-lg px-2 py-2 transition-colors hover:bg-surface-2">
+      <TickBox task={task} className="mt-[3px]" />
+      <button type="button" onClick={() => openTask(task.id)} className="hit min-w-0 flex-1 text-left">
+        <div className={cx('text-[14px] wrap-anywhere', isTicked(task) && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject className="mt-1" />
       </button>
       {onMakeNext && task.status !== 'done' && (

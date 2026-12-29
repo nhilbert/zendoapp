@@ -4,6 +4,7 @@ import type { PlanBlock, Project, Task } from '@/domain/types'
 import { compareProjects, isWorkable, visibleBlocks } from '@/domain/selectors'
 import { type VisibleEvent, asChores, isPrivate, pickableProjects, privateProjectIds, visibleEvents, visibleTasks } from '@/domain/visibility'
 import { useStore } from './useStore'
+import { type ListedTask, useTicked, withTicked } from './ticking'
 
 /**
  * "Hide private" mode: pages read tasks/projects/blocks through these hooks so
@@ -32,8 +33,8 @@ export function useVisibleProjects(opts: { includeArchived?: boolean } = {}): Pr
  * Workable tasks: chores plus tasks of active/planned projects (includeInactive: of every project);
  * private ones removed while hiding.
  */
-export function useVisibleTasks(opts: { includeInactive?: boolean } = {}): Task[] {
-  const tasks = useStore((s) => s.tasks)
+export function useVisibleTasks(opts: { includeInactive?: boolean } = {}): ListedTask[] {
+  const tasks = useListedTasks()
   const projects = useStore((s) => s.projects)
   const hide = useHidePrivate()
   const includeInactive = !!opts.includeInactive
@@ -41,6 +42,12 @@ export function useVisibleTasks(opts: { includeInactive?: boolean } = {}): Task[
     const listed = new Set(projects.filter((p) => includeInactive || isWorkable(p)).map((p) => p.id))
     return visibleTasks(asChores(tasks, projects), projects, hide).filter((t) => !t.projectId || listed.has(t.projectId))
   }, [tasks, projects, hide, includeInactive])
+}
+
+function useListedTasks(): ListedTask[] {
+  const tasks = useStore((s) => s.tasks)
+  const was = useTicked((s) => s.was)
+  return useMemo(() => withTicked(tasks, was), [tasks, was])
 }
 
 export function useVisibleBlocks(): PlanBlock[] {
@@ -61,8 +68,8 @@ export function useCountedBlocks(): PlanBlock[] {
  * Tasks for one project's own pages (project, focus). In a private project, opened on purpose, all of them;
  * in any other its private tasks are left out while hiding, and `hiddenNext` says that one of them is the next action.
  */
-export function useProjectTasks(projectId: string | undefined): { tasks: Task[]; hiddenNext: boolean } {
-  const tasks = useStore((s) => s.tasks)
+export function useProjectTasks(projectId: string | undefined): { tasks: ListedTask[]; hiddenNext: boolean } {
+  const tasks = useListedTasks()
   const hide = useStore((s) => !!s.settings.hidePrivate && !s.projects.find((p) => p.id === projectId)?.private)
   return useMemo(() => {
     const mine = tasks.filter((t) => t.projectId === projectId)

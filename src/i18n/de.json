@@ -679,6 +679,22 @@
     "deleted": "Gelöscht: {{name}}",
     "action": "Rückgängig",
     "shortcut": "Rückgängig (Strg/⌘ + Z)",
-    "privateItem": "privater Eintrag"
+    "privateItem": "privater Eintrag",
+    "done": "Erledigt: {{name}}",
+    "planned": "Eingeplant: {{name}}",
+    "moved": "Verschoben: {{name}}",
+    "unplanned": "Aus dem Plan: {{name}}",
+    "tasks_one": "{{count}} Aktion",
+    "tasks_other": "{{count}} Aktionen"
+  },
+  "swipe": {
+    "tomorrow": "Morgen",
+    "nextDay": "Nächster Tag",
+    "unplan": "Aus dem Plan"
+  },
+  "discard": {
+    "question": "Änderungen verwerfen?",
+    "discard": "Verwerfen",
+    "keep": "Weiter bearbeiten"
   }
 }

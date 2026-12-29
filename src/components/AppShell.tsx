@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { NavLink, Outlet, ScrollRestoration, useLocation, useNavigate } from 'react-router'
 import { useTranslation } from 'react-i18next'
 import { BookOpen, CalendarRange, Columns3, Eye, EyeOff, Folder, Inbox, ListChecks, Settings, Sun } from 'lucide-react'
 import { useUi } from '@/store/useUi'
@@ -10,6 +10,7 @@ import EventDialog from './EventDialog'
 import SyncConflictDialog from './SyncConflictDialog'
 import ReplacedDialog from './ReplacedDialog'
 import MobileNav from './MobileNav'
+import { closeTop, useBackOnNavigation } from './back'
 import SyncNotice from './SyncNotice'
 import UndoLine from './UndoLine'
 import { Kbd, cx, isTyping, modalOpen } from './ui'
@@ -32,8 +33,8 @@ export default function AppShell() {
   const navigate = useNavigate()
   // Focus mode (/focus/:id): no navigation, only the project – capture and dialogs stay available.
   const focus = useLocation().pathname.startsWith('/focus/')
+  useBackOnNavigation()
   const openCapture = useUi((s) => s.openCapture)
-  const closeAll = useUi((s) => s.closeAll)
   const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
   const updateSettings = useStore((s) => s.updateSettings)
   const lastDeletion = useStore((s) => s.lastDeletion)
@@ -79,7 +80,7 @@ export default function AppShell() {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === 'Escape') {
-        closeAll()
+        closeTop()
         return
       }
       if (isTyping(e.target)) return
@@ -116,7 +117,7 @@ export default function AppShell() {
       window.removeEventListener('pointerdown', onPointer)
       window.clearTimeout(timer)
     }
-  }, [navigate, openCapture, closeAll]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [navigate, openCapture]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex min-h-dvh">
@@ -179,6 +180,8 @@ export default function AppShell() {
       )}
       <main className={cx('min-w-0 flex-1 px-4 pt-5 md:px-12', focus ? 'pb-10 md:py-8' : 'pb-[max(calc(5.5rem+env(safe-area-inset-bottom)),calc(var(--bottom-bar,0px)+1.5rem))] md:py-10')}>
         <Outlet />
+        {/* a new page starts at its top; back returns to where one was */}
+        <ScrollRestoration />
       </main>
       {!focus && <MobileNav />}
       {focus && (

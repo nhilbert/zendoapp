@@ -10,10 +10,11 @@ import { type DayCapacity, blocksOn, candidatesForDay, dayCapacity, dayLoad, eve
 import { useStore } from '@/store/useStore'
 import { CalendarNotice } from '@/components/CalendarNotice'
 import { useVisibleBlocks, useVisibleEvents, useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, Swipeable, collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Button, Checkbox, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
-import { PriorityBar, ProjectDot, TaskMeta, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
+import { Button, Chip, IconButton, SectionLabel, Segmented, cx, useIsPhone, useLocalState } from '@/components/ui'
+import { PriorityBar, ProjectDot, TaskMeta, TickBox, priorityTone, projectVars, useLocale, useProjectMap } from '@/components/TaskBits'
 import { Journal } from '@/components/Journal'
 import { useNow } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
@@ -22,7 +23,7 @@ import { layoutDay } from '@/domain/lanes'
 
 const SLOT = 30 // minutes
 const MIN_PX = 22 // minimum px per slot; the grid stretches to fill the viewport
-const PHONE_PX = 30 // fixed slot height on phones (comfortable touch targets, page scrolls)
+const PHONE_PX = 44 // fixed slot height on phones: half an hour is as high as a finger needs (page scrolls)
 const LABEL_W = 52
 
 /** The stretch an item covers on the timeline: never less than a slot, so a short one keeps its title. */
@@ -133,6 +134,7 @@ export default function TodayPage() {
   // Off the day: back to the lists, or on to the day after (time of day dropped, as in the rollover).
   const unplan = (id: string) => rescheduleTasks([id], undefined)
   const postpone = (id: string) => rescheduleTasks([id], addDaysISO(date, 1))
+  const laterLabel = date === today ? t('swipe.tomorrow') : t('swipe.nextDay')
   const activeTask = activeId ? tasks.find((x) => x.id === activeId) : undefined
 
   const title = fmtDate(date, locale, { weekday: 'long', day: 'numeric', month: 'long' })
@@ -220,7 +222,7 @@ export default function TodayPage() {
                   <EventBlock key={ev.id} event={ev} top={y(ev.start)} h={((end - start) / SLOT) * px} left={left} width={width} room={width * room} />
                 ))}
                 {lanes.tasks.map(({ item: { x, start, end }, left, width }) => (
-                  <Swipeable key={x.id} onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(left, width) }}>
+                  <Swipeable key={x.id} right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="pointer-events-auto absolute rounded-md" style={{ top: y(x.plannedStart!), height: ((end - start) / SLOT) * px, ...shareStyle(left, width) }}>
                     <Draggable id={`task:${x.id}`} label={x.title} className="h-full" onClick={() => openTask(x.id)}>
                       <TaskBlock task={x} h={((end - start) / SLOT) * px} room={width * room} />
                     </Draggable>
@@ -253,7 +255,7 @@ export default function TodayPage() {
                   <ul className="flex flex-col">
                     {untimed.map((x) => (
                       <li key={x.id}>
-                        <Swipeable onRight={() => postpone(x.id)} onLeft={() => unplan(x.id)} className="relative rounded-lg">
+                        <Swipeable right={{ label: laterLabel, run: () => postpone(x.id) }} left={{ label: t('swipe.unplan'), run: () => unplan(x.id) }} className="relative rounded-lg">
                           <Draggable id={`task:${x.id}`} label={x.title} className="rounded-lg" onClick={() => openTask(x.id)}>
                             <PlanRow task={x} />
                           </Draggable>
@@ -269,7 +271,7 @@ export default function TodayPage() {
             {/* dropping a planned task here takes it off the day */}
             <Droppable id="unplan" label={t('today.candidates')} className="-mx-2 rounded-xl px-2 transition-colors" overClassName="bg-surface-2">
               <SectionLabel>
-                <button type="button" onClick={() => setCandidatesFolded(candidatesFolded ? '' : '1')} aria-expanded={!candidatesFolded} className="flex items-center gap-1 uppercase hover:text-ink">
+                <button type="button" onClick={() => setCandidatesFolded(candidatesFolded ? '' : '1')} aria-expanded={!candidatesFolded} className="hit flex items-center gap-1 uppercase hover:text-ink">
                   {t('today.candidates')}
                   <span className="text-[11px]">{candidatesFolded ? '▸' : '▾'}</span>
                 </button>
@@ -327,12 +329,11 @@ export default function TodayPage() {
 }
 
 /** Rollover: tasks planned for earlier days and not done – into today, back to the lists, or ticked off. */
-function Leftovers({ tasks, today }: { tasks: Task[]; today: ISODate }) {
+function Leftovers({ tasks, today }: { tasks: ListedTask[]; today: ISODate }) {
   const { t } = useTranslation()
   const locale = useLocale()
   const projectMap = useProjectMap()
   const openTask = useUi((s) => s.openTask)
-  const completeTask = useStore((s) => s.completeTask)
   const rescheduleTasks = useStore((s) => s.rescheduleTasks)
   if (tasks.length === 0) return null
   const ids = tasks.map((x) => x.id)
@@ -346,30 +347,38 @@ function Leftovers({ tasks, today }: { tasks: Task[]; today: ISODate }) {
           const overdue = !!task.dueDate && compareISO(task.dueDate, today) < 0
           const dueToday = task.dueDate === today
           return (
-            <li key={task.id} className="flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2">
-              <Checkbox checked={false} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="shrink-0" />
-              <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-left text-[13px]">
-                {/* date and deadline take a second line before the title gets too short */}
-                <span className="flex min-w-0 flex-[1_1_5rem] items-center gap-2">
-                  <ProjectDot color={project?.color ?? null} size={6} />
-                  <PriorityBar task={task} inline />
-                  <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-2">
-                  <span className="tnum shrink-0 text-[11px] text-ink-3">{fmtDate(task.plannedDate!, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-                  {(overdue || dueToday) && (
-                    <Chip tone={overdue ? 'rose' : 'amber'} className="shrink-0">
-                      {overdue ? t('task.overdue') : t('task.dueToday')}
-                    </Chip>
-                  )}
-                </span>
-              </button>
-              <IconButton label={t('today.toToday')} onClick={() => rescheduleTasks([task.id], today)}>
-                <Plus size={14} />
-              </IconButton>
-              <IconButton label={t('today.unplan')} onClick={() => rescheduleTasks([task.id], undefined)}>
-                <X size={14} />
-              </IconButton>
+            <li key={task.id}>
+              <Swipeable
+                right={{ label: t('swipe.tomorrow'), run: () => rescheduleTasks([task.id], addDaysISO(today, 1)) }}
+                left={{ label: t('swipe.unplan'), run: () => rescheduleTasks([task.id], undefined) }}
+                className="relative rounded-lg"
+              >
+                <div className="touch-row flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2">
+                  <TickBox task={task} className="shrink-0" />
+                  <button type="button" onClick={() => openTask(task.id)} className="hit flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5 text-left text-[13px]">
+                    {/* date and deadline take a second line before the title gets too short */}
+                    <span className="flex min-w-0 flex-[1_1_5rem] items-center gap-2">
+                      <ProjectDot color={project?.color ?? null} size={6} />
+                      <PriorityBar task={task} inline />
+                      <span className={cx('truncate', isTicked(task) && 'strike', priorityTone(task))}>{task.title}</span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <span className="tnum shrink-0 text-[11px] text-ink-3">{fmtDate(task.plannedDate!, locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                      {(overdue || dueToday) && (
+                        <Chip tone={overdue ? 'rose' : 'amber'} className="shrink-0">
+                          {overdue ? t('task.overdue') : t('task.dueToday')}
+                        </Chip>
+                      )}
+                    </span>
+                  </button>
+                  <IconButton label={t('today.toToday')} onClick={() => rescheduleTasks([task.id], today)}>
+                    <Plus size={14} />
+                  </IconButton>
+                  <IconButton label={t('today.unplan')} onClick={() => rescheduleTasks([task.id], undefined)}>
+                    <X size={14} />
+                  </IconButton>
+                </div>
+              </Swipeable>
             </li>
           )
         })}
@@ -417,7 +426,7 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
                 <div className="flex items-center gap-2 text-[13.5px] text-ink">
                   <ProjectDot color={project?.color ?? null} size={7} />
                   {project ? (
-                    <Link to={`/projects/${project.id}`} className="min-w-0 flex-1 truncate hover:underline">
+                    <Link to={`/projects/${project.id}`} className="touch-row min-w-0 flex-1 content-center truncate hover:underline">
                       {name}
                     </Link>
                   ) : (
@@ -427,7 +436,7 @@ function DayBlocks({ blocks, cap, dayCapacityHours }: { blocks: PlanBlock[]; cap
                     {BLOCK_SIZE_LABEL[b.size]} · {fmtHours(minutes, locale)}
                   </span>
                   {project && (
-                    <Link to={`/focus/${project.id}`} state={{ from: location.pathname + location.search }} title={t('focus.startTitle')} aria-label={t('focus.start')} className="pc-text -mr-1 shrink-0 rounded p-0.5 opacity-70 hover:opacity-100">
+                    <Link to={`/focus/${project.id}`} state={{ from: location.pathname + location.search }} title={t('focus.startTitle')} aria-label={t('focus.start')} className="touch-size pc-text -mr-1 inline-flex shrink-0 items-center justify-center rounded p-0.5 opacity-70 hover:opacity-100">
                       <Target size={14} />
                     </Link>
                   )}
@@ -516,11 +525,9 @@ function EventBlock({ event, top, h, left, width, room }: { event: VisibleEvent;
   )
 }
 
-function TaskBlock({ task, h, room }: { task: Task; h: number; room: number }) {
-  const { t } = useTranslation()
+function TaskBlock({ task, h, room }: { task: ListedTask; h: number; room: number }) {
   const locale = useLocale()
   const projectMap = useProjectMap()
-  const completeTask = useStore((s) => s.completeTask)
   const project = task.projectId ? projectMap.get(task.projectId) : null
   const end = addMinutes(task.plannedStart!, task.estimateMinutes ?? 30)
   // the box to tick off takes its share of a narrow block; below that the title goes first and the drawer has the box
@@ -530,13 +537,13 @@ function TaskBlock({ task, h, room }: { task: Task; h: number; room: number }) {
     <div
       style={projectVars(project?.color ?? null)}
       title={task.title}
-      className={cx('flex h-full items-start overflow-hidden rounded-md border-l-2', narrow ? 'gap-1 px-1 py-0.5' : 'gap-2 px-2 py-1', task.status === 'done' ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
+      className={cx('flex h-full items-start overflow-hidden rounded-md border-l-2', narrow ? 'gap-1 px-1 py-0.5' : 'gap-2 px-2 py-1', isTicked(task) ? 'border-line-2 bg-surface-2/60' : 'pc-line bg-accent-soft/70')}
     >
-      {boxed && <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className={narrow ? 'scale-[0.8]' : 'mt-[2px] scale-90'} />}
+      {boxed && <TickBox task={task} className={narrow ? 'scale-[0.8]' : 'mt-[2px] scale-90'} />}
       <div className="min-w-0">
         <div className={cx('flex gap-1.5', lines > 1 ? 'items-start' : 'items-center')}>
           {!narrow && <PriorityBar task={task} inline className={lines > 1 && 'mt-[6px]'} />}
-          <BlockTitle text={task.title} lines={lines} narrow={narrow} className={cx(task.status === 'done' && 'strike', priorityTone(task))} />
+          <BlockTitle text={task.title} lines={lines} narrow={narrow} className={cx(isTicked(task) && 'strike', priorityTone(task))} />
         </div>
         {showTime && (
           <div className="tnum mt-0.5 flex items-center gap-1.5 text-[11px] leading-tight text-ink-3">
@@ -555,15 +562,13 @@ function TaskBlock({ task, h, room }: { task: Task; h: number; room: number }) {
   )
 }
 
-function PlanRow({ task, overlay }: { task: Task; overlay?: boolean }) {
-  const { t } = useTranslation()
-  const completeTask = useStore((s) => s.completeTask)
+function PlanRow({ task, overlay }: { task: ListedTask; overlay?: boolean }) {
   return (
-    <div className={cx('flex items-start gap-3 rounded-lg px-2 py-2', overlay ? 'card w-[320px] shadow-[var(--shadow)]' : 'hover:bg-surface-2')}>
-      <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} className="mt-[3px]" />
+    <div className={cx('touch-row touch-row-top flex items-start gap-3 rounded-lg px-2 py-2', overlay ? 'card w-[320px] shadow-[var(--shadow)]' : 'hover:bg-surface-2')}>
+      <TickBox task={task} className="mt-[3px]" />
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[14px] leading-snug wrap-anywhere', task.status === 'done' && 'strike', priorityTone(task))}>{task.title}</div>
+        <div className={cx('text-[14px] leading-snug wrap-anywhere', isTicked(task) && 'strike', priorityTone(task))}>{task.title}</div>
         <TaskMeta task={task} hidePlanned className="mt-1" />
       </div>
     </div>
@@ -616,8 +621,8 @@ function CandidateRow({ task, date }: { task: Task; date: ISODate }) {
   const scheduleTask = useStore((s) => s.scheduleTask)
   const project = task.projectId ? projectMap.get(task.projectId) : null
   return (
-    <li className="group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-2">
-      <button type="button" onClick={() => openTask(task.id)} className="flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
+    <li className="touch-row group flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-2">
+      <button type="button" onClick={() => openTask(task.id)} className="hit flex min-w-0 flex-1 items-center gap-2 text-left text-[13px]">
         <ProjectDot color={project?.color ?? null} size={6} />
         <PriorityBar task={task} inline />
         <span className={cx('truncate', priorityTone(task))}>{task.title}</span>
@@ -647,9 +652,9 @@ function NextActionPrompt({ projectId, tasks }: { projectId: string; tasks: Task
       </div>
       <ul className="mt-1 flex flex-col">
         {candidates.slice(0, 3).map((x) => (
-          <li key={x.id} className="flex items-center justify-between gap-2 py-0.5 text-[12.5px] text-ink-2">
+          <li key={x.id} className="touch-row flex items-center justify-between gap-2 py-0.5 text-[12.5px] text-ink-2">
             <span className="truncate">{x.title}</span>
-            <button type="button" onClick={() => setTaskStatus(x.id, 'next')} className="shrink-0 text-[12px] text-accent hover:underline">
+            <button type="button" onClick={() => setTaskStatus(x.id, 'next')} className="hit shrink-0 text-[12px] text-accent hover:underline">
               {t('today.pick')}
             </button>
           </li>

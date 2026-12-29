@@ -48,9 +48,14 @@ export default function QuickCapture() {
       <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-ink-3">
         <span className="hidden md:inline">{t('capture.hint')}</span>
         {captured ? <span className="fade-in text-accent">{t('capture.captured')}</span> : <span />}
-        <Button variant="primary" size="sm" className="md:hidden" disabled={!text.trim()} onClick={submit}>
-          {t('capture.button')}
-        </Button>
+        <span className="flex gap-2 md:hidden">
+          <Button variant="ghost" size="sm" onClick={close}>
+            {t('common.close')}
+          </Button>
+          <Button variant="primary" size="sm" disabled={!text.trim()} onClick={submit}>
+            {t('capture.button')}
+          </Button>
+        </span>
       </div>
     </Modal>
   )

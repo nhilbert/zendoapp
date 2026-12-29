@@ -7,10 +7,11 @@ import { BLOCK_SIZE_LABEL } from '@/domain/types'
 import { fmtHours, fmtTime, toISODate } from '@/domain/dates'
 import { blocksOn, eventsOn, isOpen, nextActionOf, safeTimes, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { useProjectTasks, useVisibleEvents } from '@/store/visible'
-import { Button, Checkbox, SectionLabel, Textarea, dialogOpen, isTyping } from '@/components/ui'
-import { ProjectDot, TaskMeta, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
+import { Button, SectionLabel, Textarea, cx, dialogOpen, isTyping } from '@/components/ui'
+import { ProjectDot, TaskMeta, TickBox, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { useToday } from '@/components/useNow'
 import { JoinLink } from '@/components/JoinLink'
 
@@ -32,7 +33,6 @@ export default function FocusPage() {
   const events = useVisibleEvents() // private appointments stay masked while hiding
   const blocks = useStore((s) => s.blocks)
   const settings = safeTimes(useStore((s) => s.settings))
-  const completeTask = useStore((s) => s.completeTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
   const addTask = useStore((s) => s.addTask)
   const updateProject = useStore((s) => s.updateProject)
@@ -129,9 +129,9 @@ export default function FocusPage() {
         <SectionLabel>{t('focus.next')}</SectionLabel>
         {next ? (
           <div className="card flex items-start gap-4 px-5 py-4">
-            <Checkbox checked={false} onChange={(v) => completeTask(next.id, v)} label={t('task.tickOff', { title: next.title })} className="mt-[7px]" />
-            <button type="button" onClick={() => openTask(next.id)} className="min-w-0 flex-1 text-left">
-              <div className="text-[18px] leading-snug wrap-anywhere md:text-[21px]">{next.title}</div>
+            <TickBox task={next} className="mt-[7px]" />
+            <button type="button" onClick={() => openTask(next.id)} className="hit min-w-0 flex-1 text-left">
+              <div className={cx('text-[18px] leading-snug wrap-anywhere md:text-[21px]', isTicked(next) && 'strike')}>{next.title}</div>
               <TaskMeta task={next} hideProject className="mt-2" />
             </button>
           </div>

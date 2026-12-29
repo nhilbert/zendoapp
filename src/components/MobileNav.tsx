@@ -7,7 +7,8 @@ import { useStore } from '@/store/useStore'
 import { useSync } from '@/store/useSync'
 import UndoLine from './UndoLine'
 import SyncNotice, { useSyncTrouble } from './SyncNotice'
-import { cx } from './ui'
+import { useBack } from './back'
+import { Handle, cx, useSwipeAway } from './ui'
 
 const MORE = [
   { to: '/week', key: 'nav.week', icon: CalendarRange },
@@ -22,11 +23,7 @@ export default function MobileNav() {
   const { t } = useTranslation()
   const location = useLocation()
   const openCapture = useUi((s) => s.openCapture)
-  const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
-  const updateSettings = useStore((s) => s.updateSettings)
   const trouble = useSyncTrouble()
-  const replaced = useSync((s) => s.replaced.length)
-  const openReplaced = useUi((s) => s.openReplaced)
   const [moreOpen, setMoreOpen] = useState(false)
   useEffect(() => setMoreOpen(false), [location.pathname])
   // The bar grows with the lines above its buttons; the page and the sheet leave that much room.
@@ -40,7 +37,6 @@ export default function MobileNav() {
       root.style.removeProperty('--bottom-bar')
     }
   }, [])
-  const undoShown = useStore((s) => !!s.lastDeletion)
   const inMore = MORE.some((m) => location.pathname.startsWith(m.to))
 
   const tab = (isActive: boolean) =>
@@ -48,40 +44,7 @@ export default function MobileNav() {
 
   return (
     <>
-      {moreOpen && (
-        <div className="fixed inset-0 z-40 bg-ink/15 backdrop-blur-[2px] md:hidden" onClick={() => setMoreOpen(false)}>
-          <div
-            className={cx(
-              'fade-in absolute inset-x-0 bottom-0 max-h-full overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 pt-3 shadow-[var(--shadow)]',
-              undoShown ? 'pb-[calc(var(--bottom-bar)+3.75rem)]' : 'pb-[calc(var(--bottom-bar)+1rem)]',
-            )}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-2" />
-            <nav className="flex flex-col">
-              {MORE.map(({ to, key, icon: Icon }) => (
-                <NavLink key={to} to={to} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-3 text-[15px]', isActive ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
-                  <Icon size={18} strokeWidth={1.75} className="text-ink-3" />
-                  {t(key)}
-                </NavLink>
-              ))}
-            </nav>
-            <button
-              type="button"
-              onClick={() => updateSettings({ hidePrivate: !hidePrivate })}
-              className={cx('mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-[15px]', hidePrivate ? 'text-ink' : 'text-ink-2')}
-            >
-              {hidePrivate ? <EyeOff size={18} strokeWidth={1.75} className="text-ink-3" /> : <Eye size={18} strokeWidth={1.75} className="text-ink-3" />}
-              {hidePrivate ? t('privacy.hidden') : t('privacy.visible')}
-            </button>
-            {replaced > 0 && (
-              <button type="button" onClick={openReplaced} className="w-full px-3 pt-2 text-left text-[13px] text-ink-3">
-                {t('sync.replacedShort', { count: replaced })}
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {moreOpen && <MoreSheet onClose={() => setMoreOpen(false)} />}
       <div ref={bar} className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-paper/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
         <UndoLine className="absolute inset-x-4 bottom-full mb-2 rounded-full border border-line bg-surface px-4 py-2" />
         <SyncNotice troubleOnly className="border-b border-line px-4 py-1.5" />
@@ -113,5 +76,55 @@ export default function MobileNav() {
         </nav>
       </div>
     </>
+  )
+}
+
+/** The other pages. "Back", a swipe down or a tap beside it close it; a page chosen here takes its place in the history. */
+function MoreSheet({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation()
+  const hidePrivate = useStore((s) => !!s.settings.hidePrivate)
+  const updateSettings = useStore((s) => s.updateSettings)
+  const replaced = useSync((s) => s.replaced.length)
+  const openReplaced = useUi((s) => s.openReplaced)
+  const undoShown = useStore((s) => !!s.lastDeletion)
+  const ref = useRef<HTMLDivElement>(null)
+  useBack(true, onClose)
+  useSwipeAway(ref, 'down', onClose)
+  return (
+    <div className="fixed inset-0 z-40 bg-ink/15 backdrop-blur-[2px] md:hidden" onClick={onClose}>
+      <div
+        ref={ref}
+        role="dialog"
+        aria-label={t('nav.more')}
+        className={cx(
+          'fade-in absolute inset-x-0 bottom-0 max-h-full overflow-y-auto overscroll-contain rounded-t-2xl border-t border-line bg-surface px-4 pt-3 shadow-[var(--shadow)]',
+          undoShown ? 'pb-[calc(var(--bottom-bar)+3.75rem)]' : 'pb-[calc(var(--bottom-bar)+1rem)]',
+        )}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <Handle className="mb-3" />
+        <nav className="flex flex-col">
+          {MORE.map(({ to, key, icon: Icon }) => (
+            <NavLink key={to} to={to} replace onClick={onClose} className={({ isActive }) => cx('flex items-center gap-3 rounded-lg px-3 py-3 text-[15px]', isActive ? 'bg-surface-2 text-ink' : 'text-ink-2')}>
+              <Icon size={18} strokeWidth={1.75} className="text-ink-3" />
+              {t(key)}
+            </NavLink>
+          ))}
+        </nav>
+        <button
+          type="button"
+          onClick={() => updateSettings({ hidePrivate: !hidePrivate })}
+          className={cx('mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-3 text-[15px]', hidePrivate ? 'text-ink' : 'text-ink-2')}
+        >
+          {hidePrivate ? <EyeOff size={18} strokeWidth={1.75} className="text-ink-3" /> : <Eye size={18} strokeWidth={1.75} className="text-ink-3" />}
+          {hidePrivate ? t('privacy.hidden') : t('privacy.visible')}
+        </button>
+        {replaced > 0 && (
+          <button type="button" onClick={openReplaced} className="touch-row w-full px-3 pt-2 text-left text-[13px] text-ink-3">
+            {t('sync.replacedShort', { count: replaced })}
+          </button>
+        )}
+      </div>
+    </div>
   )
 }

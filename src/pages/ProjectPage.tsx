@@ -9,6 +9,7 @@ import { nextActionOf, sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useProjectTasks } from '@/store/visible'
 import { Button, Checkbox, DateInput, IconButton, Select, SectionLabel, Textarea, cx, removeRow } from '@/components/ui'
+import { useUpLink } from '@/components/back'
 import { useToday } from '@/components/useNow'
 import { ProjectDot, TaskRow, projectVars, useLocale } from '@/components/TaskBits'
 import { ProjectMeetings } from '@/components/ProjectMeetings'
@@ -28,6 +29,7 @@ export default function ProjectPage() {
   const removeGoal = useStore((s) => s.removeGoal)
   const addTask = useStore((s) => s.addTask)
   const setTaskStatus = useStore((s) => s.setTaskStatus)
+  const up = useUpLink('/projects')
   const [newTitle, setNewTitle] = useState('')
   const [newGoal, setNewGoal] = useState('')
 
@@ -79,7 +81,7 @@ export default function ProjectPage() {
 
   return (
     <div className="mx-auto max-w-3xl" style={projectVars(project.color)}>
-      <Link to="/projects" className="mb-6 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink">
+      <Link to="/projects" onClick={up} className="hit mb-6 inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink">
         <ArrowLeft size={13} /> {t('nav.projects')}
       </Link>
 
@@ -111,14 +113,14 @@ export default function ProjectPage() {
           {t('project.due')}
           <DateInput value={project.dueDate ?? ''} onChange={(d) => updateProject(project.id, { dueDate: d || undefined })} className="h-8 w-40 text-[13px]" />
         </label>
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex flex-wrap items-center gap-1.5 pointer-coarse:ml-0 pointer-coarse:gap-0">
           {PROJECT_COLORS.map((c) => (
             <button
               key={c}
               type="button"
               aria-label={c}
               onClick={() => updateProject(project.id, { color: c })}
-              className={cx('h-4 w-4 rounded-full border-2 transition-transform hover:scale-110', project.color === c ? 'border-ink' : 'border-transparent')}
+              className={cx('swatch h-4 w-4 rounded-full border-2 transition-transform hover:scale-110', project.color === c ? 'border-ink' : 'border-transparent')}
               style={{ background: `var(--c-${c})` }}
             />
           ))}

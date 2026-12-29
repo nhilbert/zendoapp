@@ -252,7 +252,7 @@ function BlockChip({
     <span
       style={projectVars(project?.color ?? null)}
       title={absorbed && absorbed.meetingMinutes > 0 ? t('week.blockIncludes', { hours: fmtHours(absorbed.meetingMinutes, locale) }) : undefined}
-      className="pc-soft group/blk inline-flex h-6 max-w-full select-none items-center gap-1.5 rounded-full pl-2.5 pr-1 text-[12px] text-ink"
+      className="pc-soft group/blk inline-flex h-6 max-w-full pointer-coarse:h-11 select-none items-center gap-1.5 rounded-full pl-2.5 pr-1 text-[12px] text-ink"
     >
       <ProjectDot color={project?.color ?? null} size={6} />
       <span className="truncate">{project ? project.name : t('week.chores')}</span>
@@ -263,7 +263,7 @@ function BlockChip({
           onCycle?.()
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="tnum rounded-full px-1.5 font-medium hover:bg-surface"
+        className="touch-size tnum rounded-full px-1.5 font-medium hover:bg-surface"
         title={t('week.clickToResize')}
       >
         {BLOCK_SIZE_LABEL[block.size]}
@@ -277,7 +277,7 @@ function BlockChip({
             removeRow(e.currentTarget, onRemove)
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          className="reveal rounded-full p-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/blk:opacity-100"
+          className="touch-size reveal inline-flex items-center justify-center rounded-full p-0.5 text-ink-3 opacity-0 hover:text-ink group-hover/blk:opacity-100"
           aria-label={t('common.remove')}
         >
           <X size={11} />
@@ -321,11 +321,11 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
       <div className="relative w-16 shrink-0 pt-0.5">
         {/* One "+" for a block or a meeting; no drag needed, so it works on phones and with the keyboard. */}
         {!compact && (
-          <label className="reveal absolute right-0 top-0 flex h-5 w-5 items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
+          <label className="touch-size reveal absolute right-0 top-0 flex h-5 w-5 pointer-coarse:-right-3 pointer-coarse:-top-1 items-center justify-center rounded-full text-ink-3 opacity-0 transition-opacity hover:bg-surface-2 hover:text-ink focus-within:opacity-100 group-hover:opacity-100" title={t('week.add')}>
             <span className="sr-only">{t('week.add')}</span>
             <Plus size={14} aria-hidden />
             <select
-              className="absolute inset-0 cursor-pointer opacity-0"
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               value=""
               onChange={(e) => {
                 const v = e.target.value
@@ -346,7 +346,7 @@ function DayRow({ date, today, proposed, onDropProposed }: { date: ISODate; toda
             </select>
           </label>
         )}
-        <Link to={`/today?date=${date}`} className="block hover:text-accent">
+        <Link to={`/today?date=${date}`} className="hit block hover:text-accent">
           <div className={cx('text-[11px] uppercase tracking-wide', isToday ? 'text-accent' : 'text-ink-3')}>{fmtWeekday(date, locale)}</div>
           <div className={cx('tnum text-[18px] leading-tight', isToday ? 'font-medium text-accent' : 'text-ink')}>{Number(date.slice(8, 10))}</div>
         </Link>
@@ -442,7 +442,7 @@ function ProposedChip({ block, project, onRemove }: { block: ProposedBlock; proj
     <span
       style={projectVars(project?.color ?? null)}
       title={[block.note, block.reason].filter(Boolean).join(' – ')}
-      className="pc-line inline-flex h-6 max-w-full select-none items-center gap-1.5 rounded-full border border-dashed pl-2.5 pr-1 text-[12px] text-ink-2"
+      className="pc-line inline-flex h-6 max-w-full pointer-coarse:h-11 select-none items-center gap-1.5 rounded-full border border-dashed pl-2.5 pr-1 text-[12px] text-ink-2"
     >
       <ProjectDot color={project?.color ?? null} size={6} />
       <span className="truncate">
@@ -450,7 +450,7 @@ function ProposedChip({ block, project, onRemove }: { block: ProposedBlock; proj
         {block.note && <span className="text-ink-3"> · {block.note}</span>}
       </span>
       <span className="tnum px-1 font-medium">{BLOCK_SIZE_LABEL[block.size]}</span>
-      <button type="button" onClick={onRemove} className="rounded-full p-0.5 text-ink-3 hover:text-ink" aria-label={t('common.remove')}>
+      <button type="button" onClick={onRemove} className="touch-size inline-flex items-center justify-center rounded-full p-0.5 text-ink-3 hover:text-ink" aria-label={t('common.remove')}>
         <X size={11} />
       </button>
     </span>
@@ -464,11 +464,11 @@ function EventLine({ event }: { event: VisibleEvent }) {
   const openEvent = useUi((s) => s.openEvent)
   const project = event.projectId && !event.masked ? projectMap.get(event.projectId) : null
   return (
-    <li className="flex items-center gap-2">
+    <li className="touch-row flex items-center gap-2">
       <button
         type="button"
         onClick={() => !event.masked && openEvent(event.id)}
-        className={cx('flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'quiet')}
+        className={cx('hit flex min-w-0 flex-1 items-center gap-2 text-left text-[12.5px] text-ink-2', event.masked ? 'cursor-default' : 'hover:text-ink', !isBlocking(event) && 'quiet')}
       >
         <span className="tnum w-[88px] shrink-0 text-ink-3">{event.allDay ? t('today.allDay') : `${fmtTime(event.start, locale)}–${fmtTime(event.end, locale)}`}</span>
         {event.kind === 'online' ? <Video size={12} className="shrink-0 text-ink-3" /> : <MapPin size={12} className="shrink-0 text-ink-3" />}

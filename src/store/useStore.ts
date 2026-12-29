@@ -21,7 +21,7 @@ import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
 import { reviewId } from '@/domain/snapshot'
 import { storage } from '@/sync/storage'
-import { type Deletion, deletionOf, goalDeletion, restoreDeletion } from '@/domain/undo'
+import { type Deletion, deletionOf, goalDeletion, isStep, moveOf, restoreDeletion, tickOf } from '@/domain/undo'
 import { privateProjectIds, withoutProject } from '@/domain/visibility'
 
 export { STORE_VERSION, migratePersisted }
@@ -51,8 +51,10 @@ interface State {
   reviews: Review[]
   settings: Settings
   seeded: boolean
-  /** The last deletion, for undo; only in memory and until the next one. */
+  /** What can be undone: the last deletion, tick or move in the plan; only in memory and until the next one. */
   lastDeletion: Deletion | null
+  /** The deletion before it: a tick or a move must not take the way back to what was deleted. */
+  deletionBefore: Deletion | null
   /** Brings the last deleted records back; everything changed since stays as it is. */
   undoDeletion: () => void
   forgetDeletion: () => void
@@ -121,6 +123,14 @@ export function isDataSnapshot(x: unknown): x is DataSnapshot {
   return arrays.every((k) => Array.isArray(o[k])) && (o.version === undefined || typeof o.version === 'number')
 }
 
+/** Makes a tick or a move undoable; what was deleted just before stays within reach behind it. */
+const step = (s: State, next: Deletion | null): Partial<State> =>
+  next ? { lastDeletion: next, deletionBefore: s.lastDeletion && !isStep(s.lastDeletion) ? s.lastDeletion : s.deletionBefore } : {}
+const deleted = (next: Deletion | null): Partial<State> => (next ? { lastDeletion: next, deletionBefore: null } : {})
+/** Unticked by hand: nothing left to undo about it. */
+const unticked = (s: State, id: string): Partial<State> =>
+  s.lastDeletion?.kind === 'done' && s.lastDeletion.was![0].id === id ? { lastDeletion: s.deletionBefore, deletionBefore: null } : {}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
@@ -134,13 +144,14 @@ export const useStore = create<State>()(
       seeded: false,
 
       lastDeletion: null,
+      deletionBefore: null,
       undoDeletion: () =>
         set((s) => {
           if (!s.lastDeletion) return {}
           const { inbox, projects, tasks, events, blocks } = s
-          return { ...restoreDeletion({ inbox, projects, tasks, events, blocks }, s.lastDeletion), lastDeletion: null }
+          return { ...restoreDeletion({ inbox, projects, tasks, events, blocks }, s.lastDeletion), lastDeletion: s.deletionBefore, deletionBefore: null }
         }),
-      forgetDeletion: () => set({ lastDeletion: null }),
+      forgetDeletion: () => set({ lastDeletion: null, deletionBefore: null }),
 
       addInboxItem: (text) => {
         const item: InboxItem = { id: uid(), text: text.trim(), createdAt: now() }
@@ -148,7 +159,7 @@ export const useStore = create<State>()(
         return item
       },
       updateInboxItem: (id, text) => set((s) => ({ inbox: s.inbox.map((i) => (i.id === id ? { ...i, text } : i)) })),
-      removeInboxItem: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'inbox', id) ?? s.lastDeletion, inbox: s.inbox.filter((i) => i.id !== id) })),
+      removeInboxItem: (id) => set((s) => ({ ...deleted(deletionOf(s, 'inbox', id)), inbox: s.inbox.filter((i) => i.id !== id) })),
       fileInboxItem: (id) => set((s) => ({ inbox: s.inbox.filter((i) => i.id !== id) })),
       deferInboxItem: (id) =>
         set((s) => {
@@ -185,7 +196,7 @@ export const useStore = create<State>()(
         }),
       deleteProject: (id) =>
         set((s) => ({
-          lastDeletion: deletionOf(s, 'project', id) ?? s.lastDeletion,
+          ...deleted(deletionOf(s, 'project', id)),
           projects: s.projects.filter((p) => p.id !== id),
           tasks: s.tasks.filter((t) => t.projectId !== id),
           blocks: s.blocks.filter((b) => b.projectId !== id),
@@ -196,7 +207,7 @@ export const useStore = create<State>()(
           const project = s.projects.find((p) => p.id === projectId)
           const gone = project && goalDeletion(project, goalId)
           if (!gone) return {}
-          return { lastDeletion: gone, projects: s.projects.map((p) => (p === project ? { ...p, goals: p.goals!.filter((g) => g.id !== goalId), updatedAt: now() } : p)) }
+          return { ...deleted(gone), projects: s.projects.map((p) => (p === project ? { ...p, goals: p.goals!.filter((g) => g.id !== goalId), updatedAt: now() } : p)) }
         }),
 
       addTask: (input) => {
@@ -230,13 +241,13 @@ export const useStore = create<State>()(
           if (updated && updated.status === 'next') tasks = withSingleNext(tasks, id, updated.projectId)
           return { tasks }
         }),
-      deleteTask: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'task', id) ?? s.lastDeletion, tasks: s.tasks.filter((t) => t.id !== id) })),
+      deleteTask: (id) => set((s) => ({ ...deleted(deletionOf(s, 'task', id)), tasks: s.tasks.filter((t) => t.id !== id) })),
       setTaskStatus: (id, status) =>
         set((s) => {
           const target = s.tasks.find((t) => t.id === id)
           if (!target) return {}
-          if (status === 'done') return { tasks: completeWithRecurrence(s.tasks, target) }
-          if (target.status === 'done') return { tasks: uncomplete(s.tasks, target, status) }
+          if (status === 'done') return { ...step(s, tickOf(s, id)), tasks: completeWithRecurrence(s.tasks, target) }
+          if (target.status === 'done') return { ...unticked(s, id), tasks: uncomplete(s.tasks, target, status) }
           let tasks = s.tasks.map((t) =>
             t.id === id
               ? {
@@ -279,8 +290,8 @@ export const useStore = create<State>()(
         set((s) => {
           const target = s.tasks.find((t) => t.id === id)
           if (!target) return {}
-          if (done) return { tasks: completeWithRecurrence(s.tasks, target) }
-          return { tasks: uncomplete(s.tasks, target) }
+          if (done) return { ...step(s, tickOf(s, id)), tasks: completeWithRecurrence(s.tasks, target) }
+          return { ...unticked(s, id), tasks: uncomplete(s.tasks, target) }
         }),
       addTaskNote: (id, text) =>
         set((s) => ({
@@ -290,6 +301,7 @@ export const useStore = create<State>()(
         })),
       scheduleTask: (id, date, start) =>
         set((s) => ({
+          ...step(s, moveOf(s, [id], date, date ? start : undefined)),
           tasks: s.tasks.map((t) =>
             t.id === id ? withSeries(t, { ...t, plannedDate: date, plannedStart: date ? start : undefined, updatedAt: now() }) : t,
           ),
@@ -297,7 +309,7 @@ export const useStore = create<State>()(
       rescheduleTasks: (ids, date) =>
         set((s) => {
           const set_ = new Set(ids)
-          return { tasks: s.tasks.map((t) => (set_.has(t.id) ? withSeries(t, { ...t, plannedDate: date, plannedStart: undefined, updatedAt: now() }) : t)) }
+          return { ...step(s, moveOf(s, ids, date)), tasks: s.tasks.map((t) => (set_.has(t.id) ? withSeries(t, { ...t, plannedDate: date, plannedStart: undefined, updatedAt: now() }) : t)) }
         }),
 
       addEvent: (input) => {
@@ -306,7 +318,7 @@ export const useStore = create<State>()(
         return event
       },
       updateEvent: (id, patch) => set((s) => ({ events: s.events.map((e) => (e.id === id ? { ...e, ...patch } : e)) })),
-      deleteEvent: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'event', id) ?? s.lastDeletion, events: s.events.filter((e) => e.id !== id) })),
+      deleteEvent: (id) => set((s) => ({ ...deleted(deletionOf(s, 'event', id)), events: s.events.filter((e) => e.id !== id) })),
       importEvents: (incoming, source) => {
         let result = { total: 0, kept: 0, removed: 0 }
         set((s) => {
@@ -333,7 +345,7 @@ export const useStore = create<State>()(
         return block
       },
       updateBlock: (id, patch) => set((s) => ({ blocks: s.blocks.map((b) => (b.id === id ? { ...b, ...patch } : b)) })),
-      removeBlock: (id) => set((s) => ({ lastDeletion: deletionOf(s, 'block', id) ?? s.lastDeletion, blocks: s.blocks.filter((b) => b.id !== id) })),
+      removeBlock: (id) => set((s) => ({ ...deleted(deletionOf(s, 'block', id)), blocks: s.blocks.filter((b) => b.id !== id) })),
 
       saveReview: (kind, date, notes) =>
         set((s) => {
@@ -377,6 +389,7 @@ export const useStore = create<State>()(
           settings: { ...DEFAULT_SETTINGS, ...(snap.settings ?? {}) },
           seeded: true,
           lastDeletion: null,
+      deletionBefore: null,
         })
       },
     }),

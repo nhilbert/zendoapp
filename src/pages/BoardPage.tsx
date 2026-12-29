@@ -16,11 +16,13 @@ import type { ProjectColor, Task, TaskStatus } from '@/domain/types'
 import { TASK_STATUSES } from '@/domain/types'
 import { sortTasks } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
+import { useBack } from '@/components/back'
 import { useVisibleProjects, useVisibleTasks } from '@/store/visible'
+import { type ListedTask, isTicked } from '@/store/ticking'
 import { useUi } from '@/store/useUi'
 import { Draggable, Droppable, useDndAccessibility, useDndSensors } from '@/components/dnd'
-import { Checkbox, IconButton, PageHeader, Segmented, cx, dialogOpen, isTyping, useIsPhone, useLocalState } from '@/components/ui'
-import { PriorityBar, ProjectDot, TaskMeta, projectVars, useProjectMap } from '@/components/TaskBits'
+import { IconButton, PageHeader, Segmented, cx, dialogOpen, isTyping, useIsPhone, useLocalState } from '@/components/ui'
+import { PriorityBar, ProjectDot, TaskMeta, TickBox, projectVars, useProjectMap } from '@/components/TaskBits'
 
 const CHORES = '__chores__'
 /** color null = chores (neutral dot); no color = "all projects" (no dot). */
@@ -162,7 +164,7 @@ export default function BoardPage() {
                 aria-expanded={picking}
                 aria-controls={picking ? pickerId : undefined}
                 title={t('board.pick')}
-                className="flex min-w-0 max-w-[62vw] items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2 md:max-w-[340px]"
+                className="hit flex min-w-0 max-w-[62vw] items-center gap-2 rounded-lg px-2 py-1 hover:bg-surface-2 md:max-w-[340px]"
               >
                 {scope?.color !== undefined && <ProjectDot color={scope.color} />}
                 <span className="truncate text-[15px] font-medium">{scope?.name}</span>
@@ -218,7 +220,7 @@ export default function BoardPage() {
                       type="button"
                       onClick={() => setUnfolded((u) => (u.includes(status) ? u.filter((x) => x !== status) : [...u, status]))}
                       aria-expanded={!folded}
-                      className="-my-1 flex items-center gap-1 py-1"
+                      className="hit -my-1 flex items-center gap-1 py-1"
                     >
                       {label}
                       <span className="text-[11px] text-ink-3">{folded ? '▸' : '▾'}</span>
@@ -292,6 +294,7 @@ function ScopeMenu({
     closeRef.current()
     if (refocus) anchor.current?.focus()
   }
+  useBack(true, () => close(true))
   const typed = useRef({ text: '', at: 0 })
   // Space picks on release, so the release does not land on the name button and open the list again.
   const spaceDown = useRef(false)
@@ -306,8 +309,8 @@ function ScopeMenu({
     const onDown = (e: PointerEvent) => {
       if (!ref.current?.parentElement?.contains(e.target as Node)) closeRef.current()
     }
-    document.addEventListener('pointerdown', onDown)
-    return () => document.removeEventListener('pointerdown', onDown)
+    document.addEventListener('pointerdown', onDown, true)
+    return () => document.removeEventListener('pointerdown', onDown, true)
   }, [])
   // Start under the name, shifted left as far as needed to stay on screen.
   useLayoutEffect(() => {
@@ -385,7 +388,7 @@ function ScopeMenu({
             onPick(item.id)
             close(true)
           }}
-          className={cx('flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px]', i === active && 'bg-surface-2', item.id === value ? 'font-medium text-ink' : 'text-ink-2')}
+          className={cx('touch-row flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-[14px]', i === active && 'bg-surface-2', item.id === value ? 'font-medium text-ink' : 'text-ink-2')}
         >
           {item.color !== undefined ? <ProjectDot color={item.color} /> : <span className="w-2 shrink-0" />}
           <span className="truncate">{item.name}</span>
@@ -398,10 +401,8 @@ function ScopeMenu({
 /** hideProject: with one project (or chores) chosen, every card would repeat its name. */
 const stop = (e: React.SyntheticEvent) => e.stopPropagation()
 
-function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean; hideProject?: boolean }) {
-  const { t } = useTranslation()
+function Card({ task, dragging, hideProject }: { task: ListedTask; dragging?: boolean; hideProject?: boolean }) {
   const projectMap = useProjectMap()
-  const completeTask = useStore((s) => s.completeTask)
   const project = task.projectId ? projectMap.get(task.projectId) : null
   return (
     <div
@@ -409,12 +410,12 @@ function Card({ task, dragging, hideProject }: { task: Task; dragging?: boolean;
       className={cx('card flex items-start gap-2.5 px-3 py-2.5 transition-shadow', dragging ? 'rotate-[0.5deg] shadow-[var(--shadow)]' : 'hover:shadow-[var(--shadow)]')}
     >
       {/* the circle ticks off (or reopens) without dragging to Done; it neither starts a drag nor opens the task */}
-      <span className="mt-px flex" onPointerDown={stop} onMouseDown={stop} onTouchStart={stop} onKeyDown={stop}>
-        <Checkbox checked={task.status === 'done'} onChange={(v) => completeTask(task.id, v)} label={t('task.tickOff', { title: task.title })} />
+      <span className="mt-px flex" onKeyDown={stop}>
+        <TickBox task={task} />
       </span>
       <div className="min-w-0 flex-1">
         <PriorityBar task={task} />
-        <div className={cx('text-[13.5px] leading-snug wrap-anywhere', task.status === 'done' && 'strike')}>{task.title}</div>
+        <div className={cx('text-[13.5px] leading-snug wrap-anywhere', isTicked(task) && 'strike')}>{task.title}</div>
         <TaskMeta task={task} hideProject={hideProject} className="mt-1.5" />
       </div>
     </div>

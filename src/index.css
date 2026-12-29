@@ -209,6 +209,53 @@
   }
 }
 
+/* Fingers need 44 px. Controls grow to it on touch screens; `hit` widens only the area that answers, not what is seen. */
+@media (pointer: coarse) {
+  .touch-size,
+  input,
+  select {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  summary {
+    padding-block: 13px;
+  }
+  .touch-row {
+    min-height: 44px;
+  }
+  .touch-row-top {
+    padding-block: 10px;
+  }
+  /* a dot of colour with room around it */
+  .swatch {
+    width: 44px;
+    height: 44px;
+    padding: 10px;
+    background-clip: content-box !important;
+  }
+  @layer components {
+    .hit {
+      position: relative;
+    }
+    .hit::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      transform: translate(-50%, -50%);
+    }
+    /* boxes to tick off stand at the left edge, where part of the area is cut off; they come before what is beside them */
+    .hit-wide {
+      z-index: 1;
+    }
+    .hit-wide::before {
+      width: 56px;
+    }
+  }
+}
+
 /* Controls that appear on hover also appear when the keyboard reaches them. */
 .reveal:focus-visible,
 .reveal:has(:focus-visible) {

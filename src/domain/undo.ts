@@ -1,7 +1,8 @@
 /**
- * One level of undo for deletions: what was removed, kept in memory until the next deletion.
- * Pure. Restoring adds the records again and touches nothing else, so changes made since then stay.
+ * Undo for deletions, for actions ticked off and for actions moved in the plan: what was there before, kept in memory
+ * until the next of these. Pure. Undoing touches nothing else, so changes made since then stay.
  */
+import { uncomplete } from './taskRules.ts'
 import { isPrivate, privateProjectIds } from './visibility.ts'
 import type { CalendarEvent, InboxItem, PlanBlock, Project, ProjectGoal, Task } from './types.ts'
 
@@ -15,8 +16,11 @@ export interface Records {
 
 type Placed<T> = { index: number; record: T }
 
+/** Not deleted, but gone from where it was: ticked off, put on a day, moved to another one, taken off the plan. */
+export type StepKind = 'done' | 'planned' | 'moved' | 'unplanned'
+
 export interface Deletion {
-  kind: 'inbox' | 'task' | 'project' | 'event' | 'block' | 'goal'
+  kind: 'inbox' | 'task' | 'project' | 'event' | 'block' | 'goal' | StepKind
   /** Names it for the undo line; a block carries its project's name, or nothing for chores. */
   label: string
   private: boolean
@@ -24,7 +28,13 @@ export interface Deletion {
   /** Meetings that were linked to the deleted project, with the private flag they had themselves. */
   linkedEvents?: Pick<CalendarEvent, 'id' | 'private'>[]
   goal?: Placed<ProjectGoal> & { projectId: string }
+  /** The actions as they were before the step. */
+  was?: Task[]
+  /** The day and time a step put them on. */
+  to?: Pick<Task, 'plannedDate' | 'plannedStart'>
 }
+
+export const isStep = (d: Deletion): boolean => !!d.was
 
 const take = <T extends { id: string }>(items: T[], gone: (x: T) => boolean): Placed<T>[] => items.map((record, index) => ({ record, index })).filter((x) => gone(x.record))
 
@@ -37,7 +47,7 @@ function putBack<T extends { id: string }>(items: T[], removed: Placed<T>[] = []
 }
 
 /** What deleting this record (a project: with everything in it) takes away. Null when there is no such record. */
-export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal'>, id: string): Deletion | null {
+export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal' | StepKind>, id: string): Deletion | null {
   const project = (pid?: string | null) => (pid ? s.projects.find((p) => p.id === pid) : undefined)
   const hidden = privateProjectIds(s.projects)
   const is = (x: { id: string }) => x.id === id
@@ -74,6 +84,36 @@ export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal'>, 
   }
 }
 
+/** An action ticked off. Null when it was already. */
+export function tickOf(s: Records, id: string): Deletion | null {
+  const task = s.tasks.find((t) => t.id === id)
+  if (!task || task.status === 'done') return null
+  return { kind: 'done', label: task.title, private: isPrivate(task, privateProjectIds(s.projects)), records: {}, was: [task] }
+}
+
+/** Actions put on another day or time, or off the plan. Null when nothing changes. */
+export function moveOf(s: Records, ids: string[], date?: string, start?: string): Deletion | null {
+  const was = s.tasks.filter((t) => ids.includes(t.id) && (t.plannedDate !== date || t.plannedStart !== start))
+  if (!was.length) return null
+  const hidden = privateProjectIds(s.projects)
+  const kind = !date ? 'unplanned' : was.some((t) => t.plannedDate) ? 'moved' : 'planned'
+  return { kind, label: was.length === 1 ? was[0].title : '', private: was.some((t) => isPrivate(t, hidden)), records: {}, was, to: { plannedDate: date, plannedStart: start } }
+}
+
+function undoStep(tasks: Task[], d: Deletion, now: string): Task[] {
+  if (d.kind === 'done') {
+    const target = tasks.find((t) => t.id === d.was![0].id)
+    return target?.status === 'done' ? uncomplete(tasks, target) : tasks
+  }
+  return tasks.map((t) => {
+    const was = d.was!.find((w) => w.id === t.id)
+    // planned differently since: that stays
+    if (!was || t.plannedDate !== d.to!.plannedDate || t.plannedStart !== d.to!.plannedStart) return t
+    const { plannedDate, plannedStart, regularDates, recurrenceAnchor } = was
+    return { ...t, plannedDate, plannedStart, regularDates, recurrenceAnchor, updatedAt: now }
+  })
+}
+
 export function goalDeletion(project: Project, goalId: string): Deletion | null {
   const index = (project.goals ?? []).findIndex((g) => g.id === goalId)
   if (index < 0) return null
@@ -82,6 +122,7 @@ export function goalDeletion(project: Project, goalId: string): Deletion | null 
 }
 
 export function restoreDeletion(s: Records, d: Deletion, now = new Date().toISOString()): Records {
+  if (d.was) return { ...s, tasks: undoStep(s.tasks, d, now) }
   let projects = putBack(s.projects, d.records.projects)
   const exists = (id?: string | null) => !id || projects.some((p) => p.id === id)
   const { goal } = d
