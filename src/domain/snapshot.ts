@@ -2,6 +2,7 @@ import type { ISODate, Review, Settings } from './types.ts'
 import { COLLECTIONS, type Collection, checkRecord, checkSettings } from './schema.ts'
 import { STORE_VERSION, migratePersisted } from './migrations.ts'
 import { type Rec, recordLabel, sameValue } from './merge.ts'
+import { withoutProject } from './visibility.ts'
 
 /**
  * Rules over the whole data set, shared by the browser (import, first contact) and the server (replacing
@@ -39,17 +40,19 @@ export interface Detached {
 
 /**
  * Tasks and meetings of a project that does not exist (any more) become ones without a project – no page would
- * show them otherwise –, its plan blocks go, and there is one review per day or week.
+ * show them otherwise –, its plan blocks go, and there is one review per day or week. `before`: the projects as
+ * they were, if the caller has them; what was private through one of these stays private.
  */
-export function reconcile(data: Lists): { data: Lists; detached: Detached[]; removedBlocks: number; joinedReviews: number } {
+export function reconcile(data: Lists, before: Rec[] = []): { data: Lists; detached: Detached[]; removedBlocks: number; joinedReviews: number } {
   const known = new Set(data.projects.map((p) => p.id))
+  const wasPrivate = new Set(before.filter((p) => p.private).map((p) => p.id))
   const lost = (r: Rec) => typeof r.projectId === 'string' && !known.has(r.projectId)
   const detached: Detached[] = []
   const detach = (collection: 'tasks' | 'events') =>
     data[collection].map((r) => {
       if (!lost(r)) return r
       detached.push({ collection, id: r.id, label: recordLabel(r), projectId: r.projectId as string })
-      return { ...r, projectId: null }
+      return withoutProject(r, wasPrivate.has(r.projectId as string))
     })
   const blocks = data.blocks.filter((b) => !lost(b))
   const sameDay = new Map<string, Rec[]>()

@@ -42,6 +42,35 @@ describe('undoDeletion', () => {
     expect(data()).toEqual(before)
   })
 
+  it('meetings of a private project stay private without it; undo gives each its own flag back', () => {
+    const p = s().addProject({ name: 'Privates', private: true })
+    const linked = event('Praxis', p.id)
+    const flagged = event('Bank', p.id)
+    s().updateEvent(flagged.id, { private: true })
+    const open = event('Bahn', p.id)
+    s().updateEvent(open.id, { private: false })
+    const before = data()
+    s().deleteProject(p.id)
+    expect(s().events.map((e) => [e.projectId, e.private])).toEqual([[null, true], [null, true], [null, true]])
+    s().undoDeletion()
+    expect(data()).toEqual(before)
+    // a flag set by hand after the deletion is the owner's
+    s().deleteProject(p.id)
+    s().updateEvent(linked.id, { private: false })
+    s().undoDeletion()
+    expect(s().events.map((e) => e.private)).toEqual([false, true, false])
+  })
+
+  it('meetings of a project that is not private keep their flag as it is', () => {
+    const p = s().addProject({ name: 'Arbeit' })
+    event('Jour fixe', p.id)
+    s().deleteProject(p.id)
+    expect(s().events[0].private).toBeFalsy()
+    s().updateEvent(s().events[0].id, { private: true })
+    s().undoDeletion()
+    expect(s().events[0]).toMatchObject({ projectId: p.id, private: true })
+  })
+
   it('leaves what changed since the deletion alone', () => {
     const p = s().addProject({ name: 'Alt' })
     const q = s().addProject({ name: 'Neu' })

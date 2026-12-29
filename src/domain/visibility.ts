@@ -23,6 +23,9 @@ export function isPrivate(item: Pick<Task | CalendarEvent, 'private' | 'projectI
   return !!item.private || (!!item.projectId && privateProjects.has(item.projectId))
 }
 
+/** What is left of a deleted project. It was private through a private project, so from now on it is by itself. */
+export const withoutProject = <T extends { id: string }>(item: T, privateProject: boolean): T => ({ ...item, projectId: null, ...(privateProject && { private: true }) })
+
 /**
  * A private meeting as others may see it. Built from the fields that stay (when it is, whether it blocks
  * time), so a field added to CalendarEvent later is hidden until it is listed here. What the meeting costs

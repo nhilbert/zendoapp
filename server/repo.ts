@@ -5,6 +5,7 @@ import { mergeImportedEvents, type MergeOptions } from '../src/domain/eventMerge
 import { mergeRecord, recordLabel, sameValue } from '../src/domain/merge.ts'
 import { checkRecord, checkSettings } from '../src/domain/schema.ts'
 import { type Lists, joinNotes, joinReviews, readSnapshot, reconcile, reviewId } from '../src/domain/snapshot.ts'
+import { withoutProject } from '../src/domain/visibility.ts'
 import type { CalendarEvent, Project, Review, Settings } from '../src/domain/types.ts'
 
 export interface Record_ {
@@ -283,6 +284,7 @@ export class Repo {
       return at < now ? at : now
     }
     transaction(this.db, () => {
+      const privateGone = new Set<string>() // private projects deleted here: what is left of them stays private
       const nextTasks = new Set<string>() // tasks this browser sent as "next": their project keeps one next action
       for (const col of COLLECTIONS) {
         const bases = changes.bases?.[col] ?? {}
@@ -342,11 +344,12 @@ export class Repo {
               replaced.push({ collection: col, id, label: recordLabel(cur.record), kind: 'kept', from: 'browser', replacedAt: editTime(base) })
               continue
             }
+            if (col === 'projects' && current(id)?.record.private) privateGone.add(id)
             deleted += Number(stmt.run(id).changes)
           }
         }
       }
-      const loose = this.detachFromMissingProjects(new Set(changes.deletes?.projects), now)
+      const loose = this.detachFromMissingProjects(new Set(changes.deletes?.projects), privateGone, now)
       adjusted += loose.detached.length + loose.removedBlocks
       for (const d of loose.detached) {
         // One line per record: this one also says that it was kept.
@@ -371,9 +374,10 @@ export class Repo {
 
   /**
    * A project deleted on one side may still get tasks, meetings or blocks from the other. No page would show them:
-   * tasks and meetings go on without a project (reported), blocks go.
+   * tasks and meetings go on without a project (reported), blocks go. They stay private if the project was and is
+   * deleted by this very write; nothing is kept about projects deleted earlier.
    */
-  private detachFromMissingProjects(deletedNow: Set<string>, now: string): { detached: Replaced[]; removedBlocks: number } {
+  private detachFromMissingProjects(deletedNow: Set<string>, privateGone: Set<string>, now: string): { detached: Replaced[]; removedBlocks: number } {
     const missing = `json_extract(data, '$.projectId') IS NOT NULL AND json_extract(data, '$.projectId') NOT IN (SELECT id FROM projects)`
     const detached: Replaced[] = []
     for (const collection of ['tasks', 'events'] as const) {
@@ -381,7 +385,7 @@ export class Repo {
       const write = this.db.prepare(`UPDATE ${TABLE[collection]} SET data = ? WHERE id = ?`)
       for (const row of rows) {
         const r = JSON.parse(row.data) as Record_
-        write.run(JSON.stringify({ ...r, projectId: null }), r.id)
+        write.run(JSON.stringify(withoutProject(r, privateGone.has(String(r.projectId)))), r.id)
         detached.push(asReplaced({ collection, id: r.id, label: recordLabel(r), projectId: String(r.projectId) }, deletedNow, now))
       }
     }
@@ -431,7 +435,7 @@ export class Repo {
   replaceAll(raw: Snapshot): { adjusted: number; replaced: Replaced[] } {
     const { snapshot, problem } = readSnapshot(raw)
     if (!snapshot || problem) throw new BadRequest(problem ?? 'not_a_snapshot')
-    const { data: snap, detached, removedBlocks, joinedReviews } = reconcile(snapshot as Lists)
+    const { data: snap, detached, removedBlocks, joinedReviews } = reconcile(snapshot as Lists, this.loadState().projects)
     const now = new Date().toISOString()
     transaction(this.db, () => {
       for (const col of COLLECTIONS) {

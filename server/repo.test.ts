@@ -188,6 +188,18 @@ describe('links to projects that are gone', () => {
     expect(r.adjusted).toBe(3)
     expect(r.replaced.map((x) => [x.kind, x.collection, x.id, x.from])).toEqual([['detached', 'tasks', 'agent', 'browser'], ['detached', 'events', 'e', 'browser']])
   })
+  it.each([true, false])('what is left of a deleted project keeps its privacy (private: %s)', (isPrivate) => {
+    const repo = fresh()
+    const later = { tasks: [task('t', 'p', 'todo')], events: [{ id: 'e', title: 'Meeting', date: '2026-10-28', start: '09:00', end: '10:00', kind: 'online', source: 'manual', projectId: 'p' }] }
+    repo.applyChanges({ upserts: { projects: [{ id: 'p', name: 'P', private: isPrivate }], ...later } })
+    repo.applyChanges({ deletes: { projects: ['p'] } })
+    const flags = () => [...repo.loadState().tasks, ...repo.loadState().events].map((r) => [r.projectId, !!r.private])
+    expect(flags()).toEqual([[null, isPrivate], [null, isPrivate]])
+    // the same when an import leaves the project out
+    repo.applyChanges({ upserts: { projects: [{ id: 'p', name: 'P', private: isPrivate }], ...later } })
+    repo.replaceAll({ version: 4, inbox: [], projects: [], blocks: [], reviews: [], settings: null, ...later } as never)
+    expect(flags()).toEqual([[null, isPrivate], [null, isPrivate]])
+  })
   it('replaceAll does the same', () => {
     const repo = fresh()
     const r = repo.replaceAll({ version: 4, inbox: [], projects: [], tasks: [task('t', 'nowhere')], events: [], blocks: [{ id: 'b', date: '2026-10-28', projectId: 'nowhere', size: 0.5 }], reviews: [], settings: null })

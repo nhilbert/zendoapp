@@ -21,6 +21,7 @@ import { STORE_VERSION, migratePersisted } from '@/domain/migrations'
 import { mergeImportedEvents } from '@/domain/eventMerge'
 import { reviewId } from '@/domain/snapshot'
 import { type Deletion, deletionOf, goalDeletion, restoreDeletion } from '@/domain/undo'
+import { privateProjectIds, withoutProject } from '@/domain/visibility'
 
 export { STORE_VERSION, migratePersisted }
 import { compareProjects, projectGroup, urgencyComparator } from '@/domain/selectors'
@@ -187,7 +188,7 @@ export const useStore = create<State>()(
           projects: s.projects.filter((p) => p.id !== id),
           tasks: s.tasks.filter((t) => t.projectId !== id),
           blocks: s.blocks.filter((b) => b.projectId !== id),
-          events: s.events.map((e) => (e.projectId === id ? { ...e, projectId: null } : e)),
+          events: s.events.map((e) => (e.projectId === id ? withoutProject(e, privateProjectIds(s.projects).has(id)) : e)),
         })),
       removeGoal: (projectId, goalId) =>
         set((s) => {

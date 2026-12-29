@@ -21,8 +21,8 @@ export interface Deletion {
   label: string
   private: boolean
   records: { [C in keyof Records]?: Placed<Records[C][number]>[] }
-  /** Meetings that were linked to the deleted project. */
-  linkedEvents?: string[]
+  /** Meetings that were linked to the deleted project, with the private flag they had themselves. */
+  linkedEvents?: Pick<CalendarEvent, 'id' | 'private'>[]
   goal?: Placed<ProjectGoal> & { projectId: string }
 }
 
@@ -68,7 +68,7 @@ export function deletionOf(s: Records, kind: Exclude<Deletion['kind'], 'goal'>, 
         label: p.name,
         private: !!p.private,
         records: { projects: take(s.projects, is), tasks: take(s.tasks, mine), blocks: take(s.blocks, mine) },
-        linkedEvents: s.events.filter(mine).map((e) => e.id),
+        linkedEvents: s.events.filter(mine).map((e) => ({ id: e.id, private: e.private })),
       }
     }
   }
@@ -98,9 +98,11 @@ export function restoreDeletion(s: Records, d: Deletion, now = new Date().toISOS
     const taken = record.status === 'next' && !!projectId && s.tasks.some((t) => t.id !== record.id && t.projectId === projectId && t.status === 'next')
     return { index, record: projectId === record.projectId && !taken ? record : { ...record, projectId, status: taken ? ('todo' as const) : record.status, updatedAt: now } }
   })
-  const linked = new Set(d.linkedEvents)
+  const linked = new Map(d.linkedEvents?.map((e) => [e.id, e.private]))
   const projectId = d.records.projects?.[0]?.record.id
-  const events = linked.size && projectId ? s.events.map((e) => (linked.has(e.id) && !e.projectId ? { ...e, projectId } : e)) : s.events
+  // Deleting a private project made its meetings private (withoutProject): back in it they have their own flag again.
+  const flag = (e: CalendarEvent) => (d.private && e.private ? linked.get(e.id) : e.private)
+  const events = linked.size && projectId ? s.events.map((e) => (linked.has(e.id) && !e.projectId ? { ...e, projectId, private: flag(e) } : e)) : s.events
   return {
     inbox: putBack(s.inbox, d.records.inbox),
     projects,
