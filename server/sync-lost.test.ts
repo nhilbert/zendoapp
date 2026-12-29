@@ -1,7 +1,7 @@
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { closeDb, openDb } from './db.ts'
 import { Browser, type Tab, TestServer, installBrowserGlobals } from './test/clients.ts'
 
@@ -130,6 +130,39 @@ describe('the answer to a send gets lost although the server has carried it out'
     expect(first()).not.toHaveProperty('description')
     tab.close()
     closeDb(server.db)
+  })
+
+  it('a refusal after it says nothing about the first send: the same request is repeated', async () => {
+    const { server, tab, first, settled } = await synced()
+    const ids: string[] = []
+    server.loseAnswers = 1
+    tab.store.updateTask('t', { description: 'typo' })
+    await tab.status('offline')
+    server.intercept = (method, path) => {
+      if (method !== 'POST' || path !== '/api/changes') return undefined
+      const { sent } = JSON.parse([...tab.browser.storage].find(([k]) => k.startsWith('zendo.pending'))![1]) as { sent: { id: string }[] }
+      ids.push(sent[0].id)
+      return ids.length < 2 ? Response.json({ error: 'disk full' }, { status: 500 }) : undefined
+    }
+    tab.store.updateTask('t', { description: undefined })
+    await vi.waitFor(() => expect(ids.length).toBeGreaterThan(1), { timeout: 10_000 }) // the second retry comes after 5 s
+    server.intercept = null
+    await settled(tab)
+    expect(ids[1]).toBe(ids[0])
+    expect(first()).not.toHaveProperty('description')
+    tab.close()
+  }, 15_000)
+
+  it('the server keeps a limited number of answers, and writes without an id as they come', () => {
+    const { repo } = new TestServer()
+    let runs = 0
+    const write = (id?: string) => repo.once(id, () => ({ n: ++runs }))
+    expect([write('a'), write('a'), write(), write()]).toEqual([{ n: 1 }, { n: 1, repeated: true }, { n: 2 }, { n: 3 }])
+    for (let i = 0; i < 2000; i++) write(`x${i}`)
+    expect(repo.answerTo('a')).toBeUndefined()
+    expect(repo.answerTo('x0')).toEqual({ n: 4 })
+    expect(() => repo.once('broken', () => { throw new Error('disk full') })).toThrow('disk full')
+    expect(repo.answerTo('broken')).toBeUndefined()
   })
 
   it('an import that did arrive counts as imported', async () => {
