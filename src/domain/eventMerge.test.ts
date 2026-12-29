@@ -68,6 +68,13 @@ describe('mergeImportedEvents', () => {
     expect(events[0].ownAvailability).toBe(true)
   })
 
+  it('with keepNotes, a meeting the import does not name stays when it has notes', () => {
+    const [noted, plain] = [known({ externalId: 'n#2026-09-01', notes: 'Absprachen' }), known({ externalId: 'p#2026-09-01', projectId: 'p' })]
+    const r = mergeImportedEvents([noted, plain], [ev({ externalId: 'x#2026-10-21' })], { keepNotes: true })
+    expect(r.events.map((e) => e.externalId)).toEqual(['x#2026-10-21', 'n#2026-09-01'])
+    expect(r).toMatchObject({ total: 1, kept: 0, removed: 1 })
+  })
+
   it('without a window, nothing outside the import is kept', () => {
     const r = mergeImportedEvents([known({ externalId: 'l#2026-09-01', projectId: 'p' })], [])
     expect(r.events).toEqual([])

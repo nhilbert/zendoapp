@@ -38,3 +38,13 @@ test('an own meeting stays fully editable', async ({ page, zendo }) => {
   await dialog(page).getByRole('button', { name: 'Löschen' }).click()
   await expect.poll(async () => (await zendo.state()).events).toEqual([])
 })
+
+test('a meeting from a calendar file can be deleted here, and undone', async ({ page, zendo }) => {
+  await zendo.change({ events: [event('Altbestand', today(), '09:00', '10:00', { source: 'ics', externalId: `x#${today()}`, notes: 'Absprachen' })] })
+  await page.goto(`${zendo.url}/today`)
+  await page.getByRole('button', { name: /Altbestand/ }).click()
+  await dialog(page).getByRole('button', { name: 'Löschen' }).click()
+  await expect.poll(async () => (await zendo.state()).events).toEqual([])
+  await page.keyboard.press('Control+z')
+  await expect.poll(async () => (await zendo.state()).events[0]?.notes).toBe('Absprachen')
+})

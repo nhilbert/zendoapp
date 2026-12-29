@@ -8,9 +8,11 @@
  *    are merged as one unit.
  *  - Lists of records with ids (task notes, project goals) and lists of strings are merged per entry;
  *    an entry edited on both sides goes to the later edit without a report.
+ *  - The note of a day or week keeps what both sides wrote.
  *  - Bookkeeping (updatedAt, order) never counts as a conflict.
  * Pure: no clock, no storage.
  */
+import { mergeTyped } from './notes.ts'
 
 export interface Rec {
   id: string
@@ -94,6 +96,10 @@ export function mergeRecord(collection: string, base: Rec, mine: Rec, theirs: Re
     const list = fields.length === 1 ? mergeList(b[field], m[field], s[field], mineLater) : undefined
     if (list) {
       put({ [field]: list })
+      continue
+    }
+    if (collection === 'reviews' && field === 'notes') {
+      put({ notes: mergeTyped(String(b.notes ?? ''), String(m.notes ?? ''), String(s.notes ?? '')) })
       continue
     }
     put(mineLater ? m : s)

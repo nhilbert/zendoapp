@@ -62,3 +62,44 @@ test('a meeting keeps its note; it can be read and changed in the dialog', async
   await page.getByRole('button', { name: 'Speichern' }).click()
   await expect.poll(async () => (await zendo.state()).events[0].notes).toBe('Beamer mitbringen')
 })
+
+test('a proposal that arrives late leaves alone what was typed before', async ({ page, zendo }) => {
+  let answer = () => {}
+  const asked = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/api/ai/clarify', async (route) => {
+    await asked
+    await route.fulfill({ json: { kind: 'task', title: 'KI-Titel', projectId: null, projectName: null, note: 'KI-Notiz', estimateMinutes: 60, priority: 'high', dueDate: '2030-01-15', plannedDate: '2030-01-14', reasoning: null, related: null } })
+  })
+  await zendo.change({ inbox: [item('Jana anrufen\nwegen Raum')] }, { settingsPatch: { autoClarify: true } })
+  await page.goto(`${zendo.url}/clarify`)
+  const request = page.waitForRequest('**/api/ai/clarify')
+  await request
+  await page.keyboard.press('1')
+  await page.getByLabel('Notiz').fill('meine Notiz')
+  await page.getByRole('button', { name: '2 h', exact: true }).click()
+  await page.getByLabel('Geplant für', { exact: true }).fill('2030-02-01')
+  await page.keyboard.press('Escape')
+  answer()
+  await expect(page.getByText(/KI-Titel/)).toBeVisible()
+  await page.keyboard.press('1')
+  await expect(page.getByLabel('Notiz')).toHaveValue('meine Notiz')
+  await save(page)
+  await expect.poll(async () => (await zendo.state()).tasks[0]).toMatchObject({ title: 'Jana anrufen', description: 'meine Notiz', estimateMinutes: 120, plannedDate: '2030-02-01', priority: 'high', dueDate: '2030-01-15' })
+})
+
+test('a project without a name of its own: the note stays as it was edited, or cleared', async ({ page, zendo }) => {
+  const notes = async (name: string) => (await zendo.state()).projects.find((p: { name: string }) => p.name === name)
+  await clarify(page, zendo, 'Umzug planen\nzweite Zeile')
+  await page.keyboard.press('2')
+  await page.getByLabel('Notiz').fill('')
+  await save(page)
+  await expect.poll(() => notes('Umzug planen')).toBeTruthy()
+  expect((await notes('Umzug planen')).notes ?? '').toBe('')
+  await zendo.change({ inbox: [item('Fest planen\nBeamer bestelen', 'i2')] })
+  await page.reload()
+  await expect(page.getByText('Was ist das?')).toBeVisible()
+  await page.keyboard.press('2')
+  await page.getByLabel('Notiz').fill('Beamer bestellen')
+  await save(page)
+  await expect.poll(async () => (await notes('Fest planen'))?.notes).toBe('Beamer bestellen')
+})

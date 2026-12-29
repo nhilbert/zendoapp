@@ -175,7 +175,7 @@ export class Ops {
       if (col === 'tasks') {
         // One next action per project also against private tasks the agent cannot see: demote them.
         const promoted = new Set((ups as unknown as Task[]).filter((t) => t.status === 'next' && t.projectId).map((t) => t.projectId))
-        for (const t of before.hidden.tasks) if (t.status === 'next' && promoted.has(t.projectId)) ups.push({ ...t, status: 'todo', updatedAt: stamp() } as unknown as Record_)
+        for (const t of before.hidden.tasks) if (t.status === 'next' && promoted.has(t.projectId)) ups.push({ ...t, status: 'todo' } as unknown as Record_)
       }
       if (ups.length) upserts[col] = ups
       if (dels.length) deletes[col] = dels

@@ -5,7 +5,7 @@ import type { ISODate, Project, ProjectColor, Task } from '@/domain/types'
 import { compareISO, fmtDate, fmtWeekday } from '@/domain/dates'
 import { useStore } from '@/store/useStore'
 import { useUi } from '@/store/useUi'
-import { Button, Checkbox, Chip, Input, cx } from './ui'
+import { Button, Checkbox, Chip, DateInput, cx } from './ui'
 import { useToday } from './useNow'
 
 export function useLocale(): string {
@@ -91,7 +91,7 @@ export function PlannedDateInput({ value, onChange }: { value: string; onChange:
       >
         {t('common.today')}
       </button>
-      <Input type="date" aria-label={t('task.planned')} value={value} onChange={(e) => onChange(e.target.value)} className="min-w-0 flex-1" />
+      <DateInput aria-label={t('task.planned')} value={value} onChange={onChange} className="min-w-0 flex-1" />
     </div>
   )
 }

@@ -7,6 +7,7 @@
  *    that is unambiguous (CAL-11).
  *  - New occurrences of a series linked to a project (Project.meetingSeries) get that project (CAL-10).
  *  - With a window: linked events and events with notes older than the window are history and kept until `keepLinkedSince` (CAL-12).
+ *  - With `keepNotes` (a calendar file, which covers whatever stretch was exported): events with notes stay.
  *  Everything else that is not in the import is removed.
  */
 import type { CalendarEvent, ISODate, Project } from './types.ts'
@@ -19,6 +20,8 @@ export interface MergeOptions {
   windowFrom?: ISODate
   /** linked history before this day is dropped */
   keepLinkedSince?: ISODate
+  /** events with notes stay although the import does not name them */
+  keepNotes?: boolean
   newId?: () => string
 }
 
@@ -47,7 +50,7 @@ function groupBy<T>(items: T[], key: (item: T) => string | undefined): Map<strin
 }
 
 export function mergeImportedEvents(previous: CalendarEvent[], incoming: ImportedEvent[], options: MergeOptions = {}): MergeResult {
-  const { projects = [], windowFrom, keepLinkedSince, newId = () => crypto.randomUUID() } = options
+  const { projects = [], windowFrom, keepLinkedSince, keepNotes = false, newId = () => crypto.randomUUID() } = options
   const matches = new Map<number, CalendarEvent>()
   const used = new Set<string>()
 
@@ -86,7 +89,9 @@ export function mergeImportedEvents(previous: CalendarEvent[], incoming: Importe
   })
 
   const history = previous.filter(
-    (e) => !used.has(e.id) && (!!e.projectId || !!e.notes) && windowFrom !== undefined && e.date < windowFrom && (keepLinkedSince === undefined || e.date >= keepLinkedSince),
+    (e) =>
+      !used.has(e.id) &&
+      ((keepNotes && !!e.notes) || ((!!e.projectId || !!e.notes) && windowFrom !== undefined && e.date < windowFrom && (keepLinkedSince === undefined || e.date >= keepLinkedSince))),
   )
   return {
     events: [...merged, ...history],

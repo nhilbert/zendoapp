@@ -10,7 +10,7 @@ import { isValidEventTimes } from '@/components/EventDialog'
 import { nextActionOf } from '@/domain/selectors'
 import { useStore } from '@/store/useStore'
 import { useHidePrivate, useVisibleProjects } from '@/store/visible'
-import { Button, Checkbox, Empty, Field, Input, Segmented, Select, Textarea, cx } from '@/components/ui'
+import { Button, Checkbox, DateInput, Empty, Field, Input, Segmented, Select, Textarea, cx } from '@/components/ui'
 import { PlannedDateInput, fmtEstimate } from '@/components/TaskBits'
 import { aiErrorText } from '@/ai/errors'
 import { NoAiKey, suggestClarification, type ClarifySuggestion } from '@/ai'
@@ -83,10 +83,18 @@ export default function ClarifyPage() {
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   // "a" pressed before the answer arrived: open the proposal as soon as it is there.
   const [awaiting, setAwaiting] = useState<string | null>(null)
-  // The proposal fills the fields once per item, and after a form was already open only when its kind is taken,
-  // so going back and choosing again keeps what was typed.
+  // The proposal fills the untouched fields once per item, and after a form was already open only when its kind is taken,
+  // so going back and choosing again changes nothing.
   const prefilled = useRef<string | null>(null)
   const opened = useRef<string | null>(null)
+  // What was typed or chosen here: a proposal leaves these fields alone.
+  const touched = useRef(new Set<string>())
+  const own =
+    <T,>(field: string, set: (value: T) => void) =>
+    (value: T) => {
+      touched.current.add(field)
+      set(value)
+    }
   const key = item ? proposalKey(item, hidePrivate) : ''
   const proposal = item ? proposals.current.get(key) : undefined
   const proposed = proposal?.status === 'done' ? (AI_KINDS[proposal.s.kind] ?? 'task') : null
@@ -123,6 +131,7 @@ export default function ClarifyPage() {
     setAwaiting(null)
     prefilled.current = null
     opened.current = null
+    touched.current.clear()
   }, [item?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Editing the note on step 1 carries over into the form (title from its first line, the rest as note).
@@ -131,6 +140,8 @@ export default function ClarifyPage() {
     if (!item || step !== 'kind') return
     setTitle(captured.title)
     setNote(captured.note)
+    touched.current.delete('title')
+    touched.current.delete('note')
   }, [item?.text]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // "Make next action" defaults to on when the project has none yet – set when the project is chosen, so a
@@ -188,21 +199,30 @@ export default function ClarifyPage() {
     const s = proposal?.status === 'done' ? proposal.s : null
     const fill = !!s && prefilled.current !== key && (opened.current !== key || k === proposed)
     opened.current = key
+    const free = (field: string) => !touched.current.has(field)
+    // the page may have been open since yesterday
+    if (k === 'meeting' && free('evDate')) setEvDate(todayISO())
     if (s && fill) {
       prefilled.current = key
-      if (s.title) setTitle(s.title)
+      // A reworded title goes with the original in the note; a note written here stays as it is, and so does the title.
+      const newTitle = free('title') && free('note') && s.title ? s.title : title
+      setTitle(newTitle)
       if (k === 'project') {
-        setNewProjectName(s.newProjectName || s.title)
-        setGoal(s.goal ?? '')
-      } else setProjectId(s.projectId && activeProjects.some((p) => p.id === s.projectId) ? s.projectId : '')
-      if (s.estimateMinutes) setEstimate(s.estimateMinutes)
-      if (s.priority) setPriority(s.priority)
-      if (s.dueDate) setDue(s.dueDate)
-      if (s.plannedDate) setPlanned(s.plannedDate)
-      if (k === 'meeting' && (s.plannedDate || s.dueDate)) setEvDate((s.plannedDate || s.dueDate)!)
-      // reworded by the AI: what was captured stays readable in the note
-      setNote(withOriginal(item!.text, [k === 'project' ? s.newProjectName || s.title : '', s.title || title], s.note || note))
-      setMore(!!s.dueDate)
+        const name = free('name') ? s.newProjectName || s.title : newProjectName
+        setNewProjectName(name)
+        if (free('goal')) setGoal(s.goal ?? '')
+        if (free('note')) setNote(withOriginal(item!.text, [name, newTitle], s.note || note))
+      } else {
+        if (free('project')) setProjectId(s.projectId && activeProjects.some((p) => p.id === s.projectId) ? s.projectId : '')
+        // reworded by the AI: what was captured stays readable in the note
+        if (free('note')) setNote(withOriginal(item!.text, [newTitle], s.note || note))
+      }
+      if (s.estimateMinutes && free('estimate')) setEstimate(s.estimateMinutes)
+      if (s.priority && free('priority')) setPriority(s.priority)
+      if (s.dueDate && free('due')) setDue(s.dueDate)
+      if (s.plannedDate && free('planned')) setPlanned(s.plannedDate)
+      if (k === 'meeting' && free('evDate') && (s.plannedDate || s.dueDate)) setEvDate((s.plannedDate || s.dueDate)!)
+      if (s.dueDate) setMore(true)
     }
     const asProposed = !!s && k === proposed
     setRelated(asProposed ? (s.related ?? null) : null)
@@ -212,8 +232,9 @@ export default function ClarifyPage() {
     setStep('form')
   }
 
-  /** A title left empty falls back to the captured one; then the note must hold what was captured, too. */
-  const titled = (own: string) => (own.trim() ? { title: own, note } : { title: captured.title, note: withOriginal(item!.text, [captured.title, title], note) })
+  /** A title left empty falls back to the captured one; the note then holds what was captured, too, unless it was edited here. */
+  const titled = (name: string) =>
+    name.trim() ? { title: name, note } : { title: captured.title, note: touched.current.has('note') ? note : withOriginal(item!.text, [captured.title, title], note) }
 
   const choose = (k: Kind) => {
     if (!item) return
@@ -357,7 +378,7 @@ export default function ClarifyPage() {
 
   const projectSelect = (
     <Field label={t('clarify.form.project')}>
-      <Select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+      <Select value={projectId} onChange={(e) => own('project', setProjectId)(e.target.value)}>
         <option value="">{t('clarify.form.noProject')}</option>
         {activeProjects.map((p) => (
           <option key={p.id} value={p.id}>
@@ -372,10 +393,10 @@ export default function ClarifyPage() {
   const newProjectFields = projectId === NEW && (
     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
       <Field label={t('clarify.form.projectName')}>
-        <Input value={newProjectName} onChange={(e) => setNewProjectName(e.target.value)} placeholder={title} />
+        <Input value={newProjectName} onChange={(e) => own('name', setNewProjectName)(e.target.value)} placeholder={title} />
       </Field>
       <Field label={t('clarify.form.goal')} hint={t('common.optional')}>
-        <Input value={goal} onChange={(e) => setGoal(e.target.value)} />
+        <Input value={goal} onChange={(e) => own('goal', setGoal)(e.target.value)} />
       </Field>
     </div>
   )
@@ -388,7 +409,7 @@ export default function ClarifyPage() {
             <button
               key={m}
               type="button"
-              onClick={() => setEstimate(estimate === m ? undefined : m)}
+              onClick={() => own('estimate', setEstimate)(estimate === m ? undefined : m)}
               className={cx(
                 'h-7 rounded-full border px-2.5 text-[12px] transition-colors',
                 estimate === m ? 'border-accent bg-accent-soft text-ink' : 'border-line text-ink-2 hover:bg-surface-2',
@@ -403,7 +424,7 @@ export default function ClarifyPage() {
         <div>
           <Segmented<Priority>
             value={priority}
-            onChange={setPriority}
+            onChange={own('priority', setPriority)}
             options={[
               { value: 'high', label: t('priority.high') },
               { value: 'normal', label: t('priority.normal') },
@@ -423,7 +444,7 @@ export default function ClarifyPage() {
 
   const noteField = (
     <Field label={t('clarify.form.note')} hint={t('common.optional')}>
-      <Textarea value={note} onChange={(e) => setNote(e.target.value)} className="min-h-[60px]" />
+      <Textarea value={note} onChange={(e) => own('note', setNote)(e.target.value)} className="min-h-[60px]" />
     </Field>
   )
 
@@ -535,13 +556,13 @@ export default function ClarifyPage() {
                 {kind === 'task' && (
                   <>
                     <Field label={t('clarify.form.title')} hint={t('clarify.form.titleHint')}>
-                      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+                      <Input autoFocus value={title} onChange={(e) => own('title', setTitle)(e.target.value)} />
                     </Field>
                     {projectSelect}
                     {newProjectFields}
                     {estimateRow}
                     <Field label={t('clarify.form.planned')} hint={t('clarify.form.plannedHint')} className="sm:w-72">
-                      <PlannedDateInput value={planned} onChange={setPlanned} />
+                      <PlannedDateInput value={planned} onChange={own('planned', setPlanned)} />
                     </Field>
                     {projectId && projectId !== NEW && (
                       <label className="flex items-center gap-2 text-[13px] text-ink-2">
@@ -553,7 +574,7 @@ export default function ClarifyPage() {
                     {more && (
                       <div className="fade-in flex flex-col gap-4">
                         <Field label={t('clarify.form.due')} hint={t('clarify.form.dueHint')} className="sm:w-72">
-                          <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+                          <DateInput value={due} onChange={own('due', setDue)} />
                         </Field>
                         <Field label={t('clarify.form.recurrence')} className="w-64">
                           <Select value={recurrence} onChange={(e) => setRecurrence(e.target.value as Recurrence | '')}>
@@ -574,13 +595,13 @@ export default function ClarifyPage() {
                 {kind === 'project' && (
                   <>
                     <Field label={t('clarify.form.projectName')}>
-                      <Input autoFocus value={newProjectName} onChange={(e) => setNewProjectName(e.target.value)} placeholder={captured.title} />
+                      <Input autoFocus value={newProjectName} onChange={(e) => own('name', setNewProjectName)(e.target.value)} placeholder={captured.title} />
                     </Field>
                     <Field label={t('clarify.form.goal')} hint={t('common.optional')}>
-                      <Input value={goal} onChange={(e) => setGoal(e.target.value)} placeholder={t('clarify.form.goalPlaceholder')} />
+                      <Input value={goal} onChange={(e) => own('goal', setGoal)(e.target.value)} placeholder={t('clarify.form.goalPlaceholder')} />
                     </Field>
                     <Field label={t('clarify.form.firstAction')} hint={t('clarify.form.titleHint')}>
-                      <Input value={title} onChange={(e) => setTitle(e.target.value)} />
+                      <Input value={title} onChange={(e) => own('title', setTitle)(e.target.value)} />
                     </Field>
                     {privateToggle}
                     {moreToggle}
@@ -588,7 +609,7 @@ export default function ClarifyPage() {
                       <div className="fade-in flex flex-col gap-4">
                         {estimateRow}
                         <Field label={t('clarify.form.due')} hint={t('clarify.form.dueHint')} className="w-48">
-                          <Input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
+                          <DateInput value={due} onChange={own('due', setDue)} />
                         </Field>
                       </div>
                     )}
@@ -599,11 +620,11 @@ export default function ClarifyPage() {
                 {kind === 'meeting' && (
                   <>
                     <Field label={t('event.title')}>
-                      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+                      <Input autoFocus value={title} onChange={(e) => own('title', setTitle)(e.target.value)} />
                     </Field>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <Field label={t('event.date')}>
-                        <Input type="date" value={evDate} onChange={(e) => setEvDate(e.target.value)} />
+                        <Input type="date" value={evDate} onChange={(e) => own('evDate', setEvDate)(e.target.value)} />
                       </Field>
                       <Field label={t('event.start')}>
                         <Input type="time" step={900} value={evStart} onChange={(e) => setEvStart(e.target.value)} />
@@ -635,7 +656,7 @@ export default function ClarifyPage() {
                 {kind === 'someday' && (
                   <>
                     <Field label={t('clarify.form.title')}>
-                      <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} />
+                      <Input autoFocus value={title} onChange={(e) => own('title', setTitle)(e.target.value)} />
                     </Field>
                     {projectSelect}
                     {newProjectFields}

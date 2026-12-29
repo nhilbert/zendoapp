@@ -155,9 +155,9 @@ export const costOf = (e: CapacityEvent) => e.cost ?? { kind: e.kind, projectId:
  * Meeting minutes per project (null = no project), each event clipped to the budget window. Minutes two
  * meetings share count once, for the one that starts first (the longer one, if both start together).
  * With `from` (minutes of the day) only what lies after it counts; what a short workshop takes beyond its
- * own time, up to half a day, runs off in the time without meetings after it, so none appears when it ends.
+ * own time, up to half a day (`topUp`, included), runs off in the time without meetings after it, so none appears when it ends.
  */
-function meetingCost(date: ISODate, settings: Settings, dayLength: number, events: CapacityEvent[], from = 0): { byProject: Map<string | null, number>; fullDay: boolean } {
+function meetingCost(date: ISODate, settings: Settings, dayLength: number, events: CapacityEvent[], from = 0): { byProject: Map<string | null, number>; fullDay: boolean; topUp: number } {
   let fullDay = false
   const windowStart = hhmmToMinutes(settings.budgetStart)
   const windowEnd = hhmmToMinutes(settings.budgetEnd)
@@ -183,6 +183,7 @@ function meetingCost(date: ISODate, settings: Settings, dayLength: number, event
     return idle + Math.max(0, from - at)
   }
   let ranOff = 0
+  let topUp = 0
   for (const { e, start, end } of timed) {
     const dur = end - start
     const { kind, projectId: key } = costOf(e)
@@ -193,12 +194,13 @@ function meetingCost(date: ISODate, settings: Settings, dayLength: number, event
       const extra = Math.max(0, dayLength / 2 - dur)
       const gone = Math.min(extra, Math.max(0, idleSince(end) - ranOff))
       ranOff += gone
+      topUp += extra - gone
       cost += extra - gone
     }
     if (cost === 0) continue
     byProject.set(key, (byProject.get(key) ?? 0) + cost)
   }
-  return { byProject, fullDay }
+  return { byProject, fullDay, topUp }
 }
 
 const sum = (minutes: Iterable<number>) => [...minutes].reduce((a, b) => a + b, 0)
@@ -219,6 +221,8 @@ export interface DayLoad {
  * The capacity line of Today, the TRMNL display and the agent's plan_day: meetings, open planned tasks and
  * what they leave of the working time. Today counts from now on, any other day as a whole. The week plan's
  * blocks do not count here; Week and dayCapacity show what is not blocked out yet.
+ * What a short workshop takes beyond its own time fills at most the working time the meetings leave, and is
+ * never the reason for "too much": there is nothing to be done in it.
  */
 export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, rawSettings: Settings, events: CapacityEvent[], tasks: Task[]): DayLoad {
   const settings = safeTimes(rawSettings)
@@ -226,11 +230,12 @@ export function dayLoad(date: ISODate, clock: { today: ISODate; now: HHMM }, raw
   const isWorkDay = settings.workDays.includes(isoWeekday(date))
   const [start, end] = [hhmmToMinutes(settings.workdayStart), hhmmToMinutes(settings.workdayEnd)]
   const left = isWorkDay ? Math.max(0, end - Math.max(start, from)) : 0
-  const { byProject, fullDay } = meetingCost(date, settings, isWorkDay ? end - start : settings.dayCapacityHours * 60, events, from)
-  const meetings = fullDay ? Math.max(sum(byProject.values()), left) : sum(byProject.values())
+  const { byProject, fullDay, topUp } = meetingCost(date, settings, isWorkDay ? end - start : settings.dayCapacityHours * 60, events, from)
+  const held = sum(byProject.values()) - topUp
+  const busy = fullDay ? Math.max(held, left) : held
+  const meetings = busy + Math.min(topUp, Math.max(0, left - busy))
   const planned = plannedMinutes(tasks, date)
-  const rest = left - meetings - planned
-  return { meetings, planned, free: Math.max(0, rest), over: isWorkDay ? Math.max(0, -rest) : 0 }
+  return { meetings, planned, free: Math.max(0, left - meetings - planned), over: isWorkDay ? Math.max(0, busy + planned - left) : 0 }
 }
 
 export function dayCapacity(

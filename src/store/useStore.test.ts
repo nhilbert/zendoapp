@@ -98,6 +98,15 @@ describe('persisted-state migrations', () => {
 })
 
 describe('private override on re-import', () => {
+  it('keeps a meeting with notes that a new calendar file no longer names', () => {
+    const s = useStore.getState()
+    const first = { id: 'i', title: 'Besuch', date: '2026-09-01', start: '09:00', end: '10:00', kind: 'online' as const, source: 'ics' as const, externalId: 'v#2026-09-01' }
+    s.importEvents([first], 'ics')
+    const known = useStore.getState().events.find((e) => e.externalId === first.externalId)!
+    s.updateEvent(known.id, { notes: 'Absprachen' })
+    s.importEvents([{ ...first, id: 'j', externalId: 'w#2026-10-01', date: '2026-10-01' }], 'ics')
+    expect(useStore.getState().events.find((e) => e.id === known.id)?.notes).toBe('Absprachen')
+  })
   it('keeps a manual private flag when the same event is imported again', () => {
     const s = useStore.getState()
     s.importEvents([ics({ title: 'Lunch', externalId: 'l#2026-10-20' })], 'm365')

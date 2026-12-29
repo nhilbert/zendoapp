@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { DndContext, DragOverlay, type DragEndEvent, type DragMoveEvent, useDraggable, useDroppable } from '@dnd-kit/core'
 import { CalendarClock, Lock, Plus } from 'lucide-react'
 import type { Project } from '@/domain/types'
-import { fmtTime, nowHHMM, todayISO } from '@/domain/dates'
+import { fmtTime } from '@/domain/dates'
 import { nextActionOf, openTasksOfProject, upcomingMeetings } from '@/domain/selectors'
 import type { Task } from '@/domain/types'
 import { useStore } from '@/store/useStore'
 import { useVisibleEvents, useVisibleProjects, useVisibleTasks, type VisibleEvent } from '@/store/visible'
 import { Button, Chip, Empty, Input, PageHeader, SectionLabel, cx } from '@/components/ui'
 import { collision, useDndAccessibility, useDndSensors } from '@/components/dnd'
+import { useNow } from '@/components/useNow'
 import { ProjectDot, useLocale, useRelDay } from '@/components/TaskBits'
 
 export default function ProjectsPage() {
@@ -178,9 +179,10 @@ function ProjectRow({ project, tasks, events, muted, describedBy }: { project: P
   const { t } = useTranslation()
   const rel = useRelDay()
   const locale = useLocale()
+  const { today, now } = useNow()
   const next = nextActionOf(tasks, project.id)
   const hiddenNext = useStore((s) => !next && !!nextActionOf(s.tasks, project.id))
-  const meeting = upcomingMeetings(events, project.id, todayISO(), nowHHMM())[0]
+  const meeting = upcomingMeetings(events, project.id, today, now)[0]
   const open = openTasksOfProject(tasks, project.id).length
   return (
       <Link to={`/projects/${project.id}`} draggable={false} aria-describedby={describedBy} className={`card flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-surface-2 md:px-5 md:py-4 ${muted ? 'quiet' : ''}`}>

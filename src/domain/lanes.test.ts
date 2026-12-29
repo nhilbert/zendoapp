@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layoutLanes } from './lanes'
+import { layoutLanes, layoutWithEdge } from './lanes'
 
 const at = (id: string, start: number, end: number) => ({ id, start, end })
 const layout = (...items: ReturnType<typeof at>[]) => Object.fromEntries(layoutLanes(items).map(({ item, lane, of }) => [item.id, `${lane + 1}/${of}`]))
@@ -21,5 +21,17 @@ describe('layoutLanes', () => {
     expect(out).toHaveLength(items.length)
     for (const a of out) for (const b of out) if (a !== b && a.lane === b.lane) expect(a.item.end <= b.item.start || b.item.end <= a.item.start).toBe(true)
     for (const x of out) expect(x.lane).toBeLessThan(x.of)
+  })
+})
+
+describe('layoutWithEdge', () => {
+  const places = (edge: string[], ...items: ReturnType<typeof at>[]) => Object.fromEntries(layoutWithEdge(items, (x) => edge.includes(x.id)).map(({ item, left, width }) => [item.id, [left, width].map((n) => Math.round(n * 100))]))
+
+  it('moves what only runs alongside to a narrow strip at the edge', () => {
+    expect(places(['free'], at('free', 540, 720), at('a', 560, 600), at('b', 580, 640))).toEqual({ a: [0, 40], b: [40, 40], free: [80, 20] })
+  })
+  it('gives it the full width where nothing else is', () => {
+    expect(places(['free'], at('free', 540, 600), at('a', 600, 660))).toEqual({ free: [0, 100], a: [0, 100] })
+    expect(places(['f', 'g'], at('f', 540, 600), at('g', 540, 600))).toEqual({ f: [0, 50], g: [50, 50] })
   })
 })

@@ -1,3 +1,4 @@
+import { joinNotes } from './notes.ts'
 import type { ISODate, Review, Settings } from './types.ts'
 import { COLLECTIONS, type Collection, checkRecord, checkSettings } from './schema.ts'
 import { STORE_VERSION, migratePersisted } from './migrations.ts'
@@ -11,18 +12,12 @@ import { withoutProject } from './visibility.ts'
  * Pure: they return new objects and keep unchanged records as they are.
  */
 
+export { joinNotes }
+
 export type Lists = Record<Collection, Rec[]>
 
 /** One note per day or week: its id says which, so two devices that begin the same one mean the same record. */
 export const reviewId = (kind: Review['kind'], date: ISODate): string => `${kind}:${date}`
-
-/** Two texts for the same note become one. A text that is already part of the other is not repeated. */
-export function joinNotes(a: string, b: string): string {
-  const [x, y] = [a.trim(), b.trim()]
-  if (!y || x.includes(y)) return a
-  if (!x || y.includes(x)) return b
-  return `${x}\n\n${y}`
-}
 
 /** Several records for the same day or week as one, under its fixed id; the text written first comes first. */
 export function joinReviews(reviews: Rec[]): Rec {
